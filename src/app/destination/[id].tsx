@@ -3,7 +3,6 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useState } from 'react';
 import {
-    ActivityIndicator,
     FlatList,
     Linking,
     Pressable,
@@ -19,8 +18,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Cover } from '@/components/destination/cover';
 import { HOME, SIDE } from '@/components/home/home-theme';
+import { DetailSkeleton } from '@/components/skeleton';
+import { useLanguage } from '@/context/language';
 import { useRemote } from '@/hooks/use-remote';
-import { fetchDestinations, formatCount, priceLabel } from '@/lib/destinations';
+import { fetchDestinations, formatCount, localize, shortPrice } from '@/lib/destinations';
 import { useWishlist } from '@/lib/wishlist-store';
 
 const HERO_HEIGHT = 300;
@@ -28,6 +29,7 @@ const SHEET_OVERLAP = 30;
 
 export default function DestinationDetailScreen() {
     const insets = useSafeAreaInsets();
+    const { t, language } = useLanguage();
     const router = useRouter();
     const { width } = useWindowDimensions();
     const wishlist = useWishlist();
@@ -55,37 +57,58 @@ export default function DestinationDetailScreen() {
         </Pressable>
     );
 
+    // Memuat: kerangka halaman
+    if (!destination && loading && !data) {
+        return (
+            <View style={styles.root}>
+                <StatusBar style="dark" />
+                <DetailSkeleton heroHeight={HERO_HEIGHT} />
+                {backButton}
+            </View>
+        );
+    }
+
+    // Gagal / tidak ditemukan
     if (!destination) {
         return (
             <View style={styles.state}>
                 <StatusBar style="dark" />
-                {loading && !data ? (
-                    <ActivityIndicator color={HOME.primary} />
-                ) : error && !data ? (
+                {error && !data ? (
                     <>
                         <Text style={styles.errorText}>{error}</Text>
                         <Pressable onPress={reload} accessibilityRole="button" hitSlop={8}>
-                            <Text style={styles.link}>Coba lagi</Text>
+                            <Text style={styles.link}>{t('common.retry')}</Text>
                         </Pressable>
                     </>
                 ) : (
-                    <Text style={styles.errorText}>Destinasi tidak ditemukan.</Text>
+                    <Text style={styles.errorText}>{t('detail.notFound')}</Text>
                 )}
                 {backButton}
             </View>
         );
     }
 
+    const loc = localize(destination, language);
     const wished = wishlist.has(destination.id);
+    // Tanpa gambar: satu slide pengganti (blok warna)
     const slides: (string | undefined)[] =
         destination.images.length > 0 ? destination.images : [undefined];
 
     const openMaps = () => {
-        const place = encodeURIComponent(`${destination.name} ${destination.area}`);
-        const hasCoords =
-            destination.latitude !== undefined && destination.longitude !== undefined;
-        const query = hasCoords ? `${destination.latitude},${destination.longitude}` : place;
-        Linking.openURL(`https://www.google.com/maps/search/?api=1&query=${query}`).catch(() => {
+        // Prioritas: tautan Google Maps dari admin -> koordinat -> pencarian nama tempat
+        let url: string;
+        if (destination.mapsUrl) {
+            url = destination.mapsUrl;
+        } else {
+            const hasCoords =
+                destination.latitude !== undefined && destination.longitude !== undefined;
+            const query = hasCoords
+                ? `${destination.latitude},${destination.longitude}`
+                : encodeURIComponent(`${destination.name} ${destination.area}`);
+            url = `https://www.google.com/maps/search/?api=1&query=${query}`;
+        }
+        Linking.openURL(url).catch(() => {
+            // tidak ada aplikasi peta / peramban: abaikan
         });
     };
 
@@ -144,7 +167,7 @@ export default function DestinationDetailScreen() {
                         <View style={styles.ratingBox}>
                             <Pressable
                                 accessibilityRole="button"
-                                accessibilityLabel={wished ? 'Hapus dari wishlist' : 'Tambah ke wishlist'}
+                                accessibilityLabel={wished ? t('card.removeWish') : t('card.addWish')}
                                 hitSlop={10}
                                 onPress={() => wishlist.toggle(destination.id)}
                             >
@@ -164,9 +187,9 @@ export default function DestinationDetailScreen() {
                         </View>
                     </View>
 
-                    {destination.tags.length > 0 ? (
+                    {loc.tags.length > 0 ? (
                         <View style={styles.tags}>
-                            {destination.tags.map((tag) => (
+                            {loc.tags.map((tag) => (
                                 <View key={tag} style={styles.tag}>
                                     <Text style={styles.tagText}>{tag}</Text>
                                 </View>
@@ -174,10 +197,10 @@ export default function DestinationDetailScreen() {
                         </View>
                     ) : null}
 
-                    {destination.description ? (
+                    {loc.description ? (
                         <>
-                            <Text style={styles.heading}>Description</Text>
-                            <Text style={styles.description}>{destination.description}</Text>
+                            <Text style={styles.heading}>{t('detail.description')}</Text>
+                            <Text style={styles.description}>{loc.description}</Text>
                         </>
                     ) : null}
 
@@ -186,7 +209,7 @@ export default function DestinationDetailScreen() {
                             <Ionicons name="time" size={26} color="#FFFFFF" />
                         </View>
                         <View>
-                            <Text style={styles.hoursLabel}>Open Hours:</Text>
+                            <Text style={styles.hoursLabel}>{t('detail.openHours')}</Text>
                             <Text style={styles.hoursValue}>{destination.hours}</Text>
                         </View>
                     </View>
@@ -198,21 +221,23 @@ export default function DestinationDetailScreen() {
                         <View style={styles.action}>
                             <Ionicons name="ticket" size={34} color={HOME.primary} />
                             <View style={styles.actionText}>
-                                <Text style={styles.actionLabel}>Ticket</Text>
-                                <Text style={styles.actionValue}>{priceLabel(destination)}</Text>
+                                <Text style={styles.actionLabel}>{t('detail.ticket')}</Text>
+                                <Text style={styles.actionValue}>
+                                    {shortPrice(destination.price)} /{t(destination.priceUnit === 'night' ? 'detail.perNight' : 'detail.perPerson')}
+                                </Text>
                             </View>
                         </View>
 
                         <Pressable
                             accessibilityRole="button"
-                            accessibilityLabel="Buka di peta"
+                            accessibilityLabel={t('detail.openMaps')}
                             onPress={openMaps}
                             style={({ pressed }) => [styles.action, pressed && styles.pressed]}
                         >
                             <Ionicons name="map" size={34} color={HOME.primary} />
                             <View style={styles.actionText}>
-                                <Text style={styles.actionLabel}>Location</Text>
-                                <Text style={styles.actionValue}>See on Maps</Text>
+                                <Text style={styles.actionLabel}>{t('detail.location')}</Text>
+                                <Text style={styles.actionValue}>{t('detail.seeOnMaps')}</Text>
                             </View>
                         </Pressable>
                     </View>

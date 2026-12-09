@@ -9,9 +9,12 @@ import Svg, { Defs, LinearGradient, Rect, Stop as GradientStop } from 'react-nat
 import { Cover } from '@/components/destination/cover';
 import { HOME, SIDE } from '@/components/home/home-theme';
 import { useLanguage } from '@/context/language';
-import { shortPrice, type Destination } from '@/lib/destinations';
+import { localize, shortPrice, type Destination } from '@/lib/destinations';
+import { formatKm, getVehicle, isDining, vehiclesNeeded } from '@/lib/trip-planner';
+import type { TranslationKey } from '@/lib/translations';
 import {
   formatClock,
+  formatDuration,
   resetTripDraft,
   stopCost,
   useItinerary,
@@ -20,7 +23,6 @@ import {
   type Stop,
 } from '@/lib/itinerary';
 
-/** Ruang untuk navbar melayang di bawah layar */
 const NAV_SPACE = 110;
 const TIME_W = 62;
 const DOT_COL = 22;
@@ -28,12 +30,25 @@ const IMAGE_SIZE = 64;
 
 type IconName = ComponentProps<typeof Ionicons>['name'];
 
+const VEHICLE_KEY: Record<string, TranslationKey> = {
+  car: 'vehicle.car',
+  motor: 'vehicle.motor',
+  taxi: 'vehicle.taxi',
+};
+const VEHICLE_ICON: Record<string, IconName> = {
+  car: 'car-outline',
+  motor: 'bicycle-outline',
+  taxi: 'car-outline',
+};
+
 function openMap(d: Destination) {
   const query =
     d.latitude != null && d.longitude != null
       ? `${d.latitude},${d.longitude}`
       : encodeURIComponent(`${d.name} ${d.area} Bali`);
-  Linking.openURL(`https://www.google.com/maps/search/?api=1&query=${query}`).catch(() => {
+  const url = d.mapsUrl ?? `https://www.google.com/maps/search/?api=1&query=${query}`;
+  Linking.openURL(url).catch(() => {
+    
   });
 }
 
@@ -78,6 +93,29 @@ function TripDetail({ trip }: { trip: Itinerary }) {
         <Stat icon="wallet" label={t('trip.cost')} value={shortPrice(trip.totalCost)} />
         <Stat icon="people" label={t('trip.travelers.short')} value={String(trip.travelers)} />
       </View>
+
+      {trip.transportCost !== undefined ? (
+        <View style={styles.noteRow}>
+          <Ionicons name="car" size={15} color={HOME.primary} />
+          <Text style={styles.noteText}>
+            {t('trip.transport.v', {
+              vehicle: t(VEHICLE_KEY[getVehicle(trip.vehicleId).id]),
+              count: vehiclesNeeded(getVehicle(trip.vehicleId), trip.travelers),
+              cost: shortPrice(trip.transportCost),
+              km: formatKm(trip.totalKm ?? 0),
+            })}
+          </Text>
+        </View>
+      ) : null}
+
+      {trip.unscheduled && trip.unscheduled.length > 0 ? (
+        <View style={styles.noteRow}>
+          <Ionicons name="warning" size={15} color="#B26A00" />
+          <Text style={[styles.noteText, { color: '#8A5300' }]}>
+            {t('trip.unscheduled', { names: trip.unscheduled.map((d) => d.name).join(', ') })}
+          </Text>
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -91,7 +129,7 @@ function StopCard({
   trip: Itinerary;
   onPress: () => void;
 }) {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const d = stop.destination;
   const cost = stopCost(d, trip.travelers, 1);
 
@@ -114,10 +152,18 @@ function StopCard({
         <Text style={styles.stopName} numberOfLines={1}>
           {d.name}
         </Text>
-        <View style={styles.pill}>
-          <Text style={styles.pillText} numberOfLines={1}>
-            {d.category}
-          </Text>
+        <View style={styles.row}>
+          {isDining(d) ? (
+            <View style={styles.row}>
+              <Ionicons name="restaurant" size={11} color={HOME.primary} />
+              <Text style={styles.stopArea}>{t('trip.meal')}</Text>
+            </View>
+          ) : null}
+          <View style={styles.pill}>
+            <Text style={styles.pillText} numberOfLines={1}>
+              {localize(d, language).category}
+            </Text>
+          </View>
         </View>
         <View style={styles.row}>
           <Ionicons name="location" size={11} color={HOME.primary} />
@@ -158,6 +204,22 @@ function StopCard({
   );
 }
 
+/** Baris perkiraan perjalanan antar dua tempat (di jalur waktu yang sama). */
+function TravelRow({ label, withLine, icon }: { label: string; withLine: boolean; icon: IconName }) {
+  return (
+    <View style={styles.timelineRow}>
+      <View style={{ width: TIME_W }} />
+      <View style={styles.dotCol}>{withLine ? <View style={styles.line} /> : null}</View>
+      <View style={styles.travelChip}>
+        <Ionicons name={icon} size={13} color={HOME.body} />
+        <Text style={styles.travelText} numberOfLines={1}>
+          {label}
+        </Text>
+      </View>
+    </View>
+  );
+}
+
 function DaySection({
   day,
   index,
@@ -184,30 +246,55 @@ function DaySection({
       </View>
 
       {day.stops.map((stop, i) => (
-        <View key={`${stop.destination.id}-${i}`} style={styles.timelineRow}>
-          <Text style={styles.time}>{formatClock(stop.start, language)}</Text>
-
-          {/* Garis waktu: garis penuh per baris supaya tersambung, titik di bagian atas */}
-          <View style={styles.dotCol}>
-            <View
-              style={[
-                styles.line,
-                i === 0 && { top: 12 },
-                i === day.stops.length - 1 && { bottom: undefined, height: i === 0 ? 0 : 12 },
-              ]}
+        <View key={`${stop.destination.id}-${i}`}>
+          {stop.travelMinutes ? (
+            <TravelRow
+              icon={VEHICLE_ICON[getVehicle(trip.vehicleId).id]}
+              withLine={i > 0}
+              label={t(i === 0 ? 'trip.travelFromStay' : 'trip.travel', {
+                time: formatDuration(stop.travelMinutes, language),
+                km: formatKm(stop.travelKm ?? 0),
+              })}
             />
-            <View style={styles.dot} />
-          </View>
+          ) : null}
+          <View style={styles.timelineRow}>
+            <Text style={styles.time}>{formatClock(stop.start, language)}</Text>
 
-          <View style={styles.stopWrap}>
-            <StopCard stop={stop} trip={trip} onPress={() => onOpen(stop.destination.id)} />
+            {/* Garis waktu: garis penuh per baris supaya tersambung, titik di bagian atas */}
+            <View style={styles.dotCol}>
+              <View
+                style={[
+                  styles.line,
+                  i === 0 && { top: 12 },
+                  // baris terakhir: garis berhenti di titik, tidak memanjang ke bawah
+                  i === day.stops.length - 1 && { bottom: undefined, height: i === 0 ? 0 : 12 },
+                ]}
+              />
+              <View style={styles.dot} />
+            </View>
+
+            <View style={styles.stopWrap}>
+              <StopCard stop={stop} trip={trip} onPress={() => onOpen(stop.destination.id)} />
+            </View>
           </View>
         </View>
       ))}
+
+      {day.returnMinutes ? (
+        <TravelRow
+          icon={VEHICLE_ICON[getVehicle(trip.vehicleId).id]}
+          withLine={false}
+          label={t('trip.travelBack', {
+            time: formatDuration(day.returnMinutes, language),
+            km: formatKm(day.returnKm ?? 0),
+          })}
+        />
+      ) : null}
     </View>
   );
 }
 
+/** Tab Itinerary: belum ada rencana -> ajakan menyusun; sudah ada -> jadwal per hari. */
 export default function ItineraryScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
@@ -258,7 +345,12 @@ export default function ItineraryScreen() {
               <TripDetail trip={trip} />
 
               {trip.stay ? (
-                <View style={styles.stayCard}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={trip.stay.name}
+                  onPress={() => open((trip.stay as Destination).id)}
+                  style={({ pressed }) => [styles.stayCard, pressed && { opacity: 0.85 }]}
+                >
                   <Ionicons name="bed" size={20} color={HOME.primary} />
                   <View style={{ flex: 1 }}>
                     <Text style={styles.stayLabel}>{t('trip.stay')}</Text>
@@ -266,7 +358,8 @@ export default function ItineraryScreen() {
                       {trip.stay.name} · {trip.stay.area}
                     </Text>
                   </View>
-                </View>
+                  <Ionicons name="chevron-forward" size={18} color={HOME.muted} />
+                </Pressable>
               ) : null}
             </View>
 
@@ -301,7 +394,7 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   hero: {
-    height: 99,
+    height: 90,
     borderRadius: 20,
     overflow: 'hidden',
     justifyContent: 'center',
@@ -551,5 +644,29 @@ const styles = StyleSheet.create({
     color: HOME.title,
     fontSize: 14,
     fontWeight: '800',
+  },
+  travelChip: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingBottom: 2,
+  },
+  travelText: {
+    flexShrink: 1,
+    color: HOME.body,
+    fontSize: 11,
+  },
+  noteRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 6,
+    marginTop: 10,
+  },
+  noteText: {
+    flex: 1,
+    color: HOME.body,
+    fontSize: 12,
+    lineHeight: 17,
   },
 });

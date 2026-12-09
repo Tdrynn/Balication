@@ -1,3 +1,11 @@
+/**
+ * AuthProvider terhubung ke backend Balication (Supabase Auth di belakangnya).
+ * Pengganti src/context/auth.tsx.
+ *
+ * - Token disimpan di SecureStore (lihat lib/http.ts), BUKAN password.
+ * - Sesi disimpan: pengguna langsung masuk sampai menekan Sign Out atau sesi habis.
+ * - Data akun (wishlist, preferensi, itinerary) dimuat dari server saat masuk.
+ */
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
     createContext,
@@ -5,21 +13,29 @@ import {
     useContext,
     useEffect,
     useMemo,
+    useRef,
     useState,
     type ReactNode,
 } from 'react';
 
-const ACCOUNT_KEY = 'auth_account_v1';
-const SESSION_KEY = 'auth_session_v1';
+import { useLanguage } from '@/context/language';
+import {
+    ApiError,
+    api,
+    clearTokens,
+    hasTokens,
+    loadTokens,
+    saveTokens,
+    setApiLanguage,
+    setSessionExpiredHandler,
+} from '@/lib/http';
+import { bootstrapUserData, clearUserData, loadPrefsCache } from '@/lib/user-data';
+import type { TranslationKey } from '@/lib/translations';
 
-/**
- * false = pengguna harus login lagi setiap aplikasi dibuka (halaman Login selalu tampil
- *         setelah pendaftaran pertama).
- * true  = sesi disimpan, pengguna langsung masuk sampai menekan Sign Out.
- */
-const KEEP_SIGNED_IN = false;
+const ACCOUNT_KEY = 'auth_account_v2';
 
 export type Account = {
+    id: string;
     name: string;
     email: string;
     /** id gambar profil pilihan (lihat components/profile/avatar.tsx); kosong = huruf pertama nama */
@@ -32,138 +48,201 @@ type SignUpData = { name: string; email: string; password: string };
 type SignInData = { email: string; password: string };
 
 type AuthState = {
-    /** true setelah data dari penyimpanan selesai dibaca */
+    /** true setelah sesi tersimpan selesai diperiksa */
     loaded: boolean;
-    /** akun yang pernah didaftarkan di perangkat ini (null = belum pernah daftar) */
+    /** akun yang terakhir dipakai di perangkat ini (null = belum pernah) */
     account: Account | null;
     signedIn: boolean;
-    /** layar autentikasi yang sedang aktif */
     mode: AuthMode;
     setMode: (mode: AuthMode) => void;
     signUp: (data: SignUpData) => Promise<AuthResult>;
     signIn: (data: SignInData) => Promise<AuthResult>;
     signOut: () => Promise<void>;
-    /** ubah nama dan/atau gambar profil akun yang sedang masuk */
     updateAccount: (patch: Partial<Pick<Account, 'name' | 'avatar'>>) => Promise<void>;
 };
 
 const AuthContext = createContext<AuthState | null>(null);
 
+type ServerUser = { id: string; name: string; email: string; avatar?: string | null };
+type AuthPayload = { user: ServerUser; accessToken: string; refreshToken: string };
+
+const toAccount = (u: ServerUser): Account => ({
+    id: u.id,
+    name: u.name,
+    email: u.email,
+    avatar: u.avatar ?? undefined,
+});
+
 function parseAccount(raw: string | null): Account | null {
     if (!raw) return null;
     try {
-        const value = JSON.parse(raw);
-        if (typeof value?.name === 'string' && typeof value?.email === 'string') {
-            return {
-                name: value.name,
-                email: value.email,
-                avatar: typeof value.avatar === 'string' ? value.avatar : undefined,
-            };
+        const v = JSON.parse(raw);
+        if (typeof v?.id === 'string' && typeof v?.name === 'string' && typeof v?.email === 'string') {
+            return { id: v.id, name: v.name, email: v.email, avatar: typeof v.avatar === 'string' ? v.avatar : undefined };
         }
     } catch {
-        // data rusak: anggap belum ada akun
+        // rusak: anggap kosong
     }
     return null;
 }
 
+const saveAccount = (account: Account) =>
+    AsyncStorage.setItem(ACCOUNT_KEY, JSON.stringify(account)).catch(() => {
+        // tidak fatal
+    });
+
 export function AuthProvider({ children }: { children: ReactNode }) {
+    const { language, t } = useLanguage();
     const [loaded, setLoaded] = useState(false);
     const [account, setAccount] = useState<Account | null>(null);
     const [signedIn, setSignedIn] = useState(false);
     const [mode, setMode] = useState<AuthMode>('register');
 
+    // Header Accept-Language mengikuti bahasa aplikasi (deskripsi destinasi, pesan server)
+    useEffect(() => {
+        setApiLanguage(language);
+    }, [language]);
+
+    // t terbaru tanpa membuat callback di bawah berubah-ubah
+    const tRef = useRef(t);
+    useEffect(() => {
+        tRef.current = t;
+    }, [t]);
+
+    const message = useCallback((e: unknown): string => {
+        const tr = tRef.current;
+        if (e instanceof ApiError) {
+            const map: Record<string, TranslationKey> = {
+                EMAIL_TAKEN: 'api.error.emailTaken',
+                INVALID_CREDENTIALS: 'api.error.invalidCredentials',
+                EMAIL_CONFIRMATION_REQUIRED: 'api.error.confirmEmail',
+                EMAIL_NOT_CONFIRMED: 'api.error.confirmEmail',
+                RATE_LIMITED: 'api.error.rateLimited',
+                VALIDATION: 'api.error.validation',
+                NETWORK: 'api.error.network',
+                NO_API_URL: 'api.error.network',
+            };
+            const key = map[e.code];
+            if (key) return tr(key);
+        }
+        return tr('api.error.generic');
+    }, []);
+
+    const startSession = useCallback(async (payload: AuthPayload) => {
+        await saveTokens(payload.accessToken, payload.refreshToken);
+        const next = toAccount(payload.user);
+        await saveAccount(next);
+        // Muat data akun SEBELUM masuk, supaya wishlist/preferensi tidak "berkedip" kosong
+        await bootstrapUserData(next.id);
+        setAccount(next);
+        setSignedIn(true);
+    }, []);
+
+    const endSession = useCallback(async () => {
+        await clearTokens();
+        clearUserData();
+        setSignedIn(false);
+        setMode('login');
+    }, []);
+
+    // Sesi berakhir di tengah pemakaian (refresh token ditolak) -> kembali ke Login
+    useEffect(() => {
+        setSessionExpiredHandler(() => {
+            endSession();
+        });
+        return () => setSessionExpiredHandler(null);
+    }, [endSession]);
+
+    // Pulihkan sesi saat aplikasi dibuka
     useEffect(() => {
         let active = true;
-
         (async () => {
             try {
-                const [rawAccount, rawSession] = await Promise.all([
-                    AsyncStorage.getItem(ACCOUNT_KEY),
-                    AsyncStorage.getItem(SESSION_KEY),
-                ]);
+                const [raw] = await Promise.all([AsyncStorage.getItem(ACCOUNT_KEY), loadTokens(), loadPrefsCache()]);
                 if (!active) return;
-
-                const saved = parseAccount(rawAccount);
+                const saved = parseAccount(raw);
                 setAccount(saved);
-                // Belum pernah daftar -> Register. Sudah pernah -> Login.
                 setMode(saved ? 'login' : 'register');
-                setSignedIn(KEEP_SIGNED_IN && saved !== null && rawSession === 'true');
-            } catch {
-                // gagal membaca: biarkan nilai awal (Register)
+
+                if (!hasTokens() || !saved) return;
+
+                try {
+                    const me = await api<ServerUser>('/me', { timeoutMs: 8000 });
+                    if (!active) return;
+                    const fresh = toAccount(me);
+                    setAccount(fresh);
+                    saveAccount(fresh);
+                } catch (e) {
+                    // 401 yang tak bisa dipulihkan sudah ditangani handler (kembali ke Login)
+                    if (e instanceof ApiError && e.status !== 0 && e.code === 'UNAUTHORIZED') return;
+                    // Server mati / offline: tetap masuk memakai data tersimpan
+                }
+                if (!active || !hasTokens()) return;
+                setSignedIn(true);
+                bootstrapUserData(saved.id); // di latar belakang, tidak memblokir layar
             } finally {
                 if (active) setLoaded(true);
             }
         })();
-
         return () => {
             active = false;
         };
     }, []);
 
-    // ---------------------------------------------------------------------------
-    // PENTING: dua fungsi di bawah ini masih contoh lokal tanpa server.
-    // Ganti isinya dengan pemanggilan backend (Firebase, Supabase, atau API sendiri).
-    // ---------------------------------------------------------------------------
-
-    const signUp = useCallback(async (data: SignUpData): Promise<AuthResult> => {
-        // TODO: kirim name, email, password ke backend dan tunggu hasilnya.
-        // Password sengaja TIDAK disimpan di perangkat.
-        const saved: Account = { name: data.name, email: data.email };
-        try {
-            await AsyncStorage.setItem(ACCOUNT_KEY, JSON.stringify(saved));
-            if (KEEP_SIGNED_IN) await AsyncStorage.setItem(SESSION_KEY, 'true');
-        } catch {
-            return { ok: false, error: 'Could not save your account. Please try again.' };
-        }
-        setAccount(saved);
-        setSignedIn(true);
-        return { ok: true };
-    }, []);
+    const signUp = useCallback(
+        async (data: SignUpData): Promise<AuthResult> => {
+            try {
+                const payload = await api<AuthPayload>('/auth/register', {
+                    method: 'POST',
+                    auth: false,
+                    body: { name: data.name.trim(), email: data.email.trim(), password: data.password },
+                });
+                await startSession(payload);
+                return { ok: true };
+            } catch (e) {
+                return { ok: false, error: message(e) };
+            }
+        },
+        [startSession, message],
+    );
 
     const signIn = useCallback(
         async (data: SignInData): Promise<AuthResult> => {
-            // TODO: verifikasi email dan password ke backend.
-            // Saat ini HANYA email yang dicocokkan; password belum diperiksa.
-            if (!account) {
-                return {
-                    ok: false,
-                    error: 'No account found on this device. Please sign up first.',
-                };
-            }
-            if (account.email.toLowerCase() !== data.email.trim().toLowerCase()) {
-                return { ok: false, error: 'Email not found.' };
-            }
             try {
-                if (KEEP_SIGNED_IN) await AsyncStorage.setItem(SESSION_KEY, 'true');
-            } catch {
-                // tidak fatal
+                const payload = await api<AuthPayload>('/auth/login', {
+                    method: 'POST',
+                    auth: false,
+                    body: { email: data.email.trim(), password: data.password },
+                });
+                await startSession(payload);
+                return { ok: true };
+            } catch (e) {
+                return { ok: false, error: message(e) };
             }
-            setSignedIn(true);
-            return { ok: true };
         },
-        [account],
+        [startSession, message],
     );
 
     const signOut = useCallback(async () => {
-        try {
-            await AsyncStorage.removeItem(SESSION_KEY);
-        } catch {
-            // tidak fatal
-        }
-        setMode(account ? 'login' : 'register');
-        setSignedIn(false);
-    }, [account]);
+        api('/auth/logout', { method: 'POST', timeoutMs: 4000 }).catch(() => {
+            // tidak fatal: token dibuang dari perangkat apa pun hasilnya
+        });
+        await endSession();
+    }, [endSession]);
 
     const updateAccount = useCallback(
         async (patch: Partial<Pick<Account, 'name' | 'avatar'>>) => {
             if (!account) return;
-            // TODO: kirim perubahan ke backend juga
+            const previous = account;
             const next: Account = { ...account, ...patch };
-            setAccount(next);
+            setAccount(next); // langsung terlihat
+            saveAccount(next);
             try {
-                await AsyncStorage.setItem(ACCOUNT_KEY, JSON.stringify(next));
+                await api('/me', { method: 'PATCH', body: patch });
             } catch {
-                // tidak fatal: perubahan hanya tidak diingat setelah aplikasi ditutup
+                // gagal tersimpan di server: kembalikan agar tidak menipu pengguna
+                setAccount(previous);
+                saveAccount(previous);
             }
         },
         [account],
@@ -179,8 +258,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
 export function useAuth() {
     const ctx = useContext(AuthContext);
-    if (!ctx) {
-        throw new Error('useAuth harus dipakai di dalam <AuthProvider>');
-    }
+    if (!ctx) throw new Error('useAuth harus dipakai di dalam <AuthProvider>');
     return ctx;
 }

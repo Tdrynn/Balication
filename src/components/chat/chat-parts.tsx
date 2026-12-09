@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import type { ComponentProps } from 'react';
 import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useRouter } from 'expo-router';
 
 import type { Place } from '@/lib/chat-api';
 
@@ -20,7 +21,6 @@ export type ChatMessage = {
     places?: Place[];
 };
 
-/** 09.00 AM */
 export function formatTime(date: Date): string {
     let hours = date.getHours();
     const minutes = String(date.getMinutes()).padStart(2, '0');
@@ -32,7 +32,7 @@ export function formatTime(date: Date): string {
 function AiAvatar() {
     return (
         <View style={styles.aiAvatar}>
-            <Ionicons name="sparkles" size={20} color={HOME.primary} />
+            <Ionicons name="logo-ionitron" size={30} color={HOME.primary} />
         </View>
     );
 }
@@ -122,58 +122,66 @@ const CARD_WIDTH = 168;
 const CARD_IMAGE_HEIGHT = 92;
 
 function PlaceCard({ place }: { place: Place }) {
+    const router = useRouter();
     return (
-        <View style={styles.card}>
-            <View style={styles.cardImageWrap}>
-                {place.imageUrl ? (
-                    <Image
-                        source={{ uri: place.imageUrl }}
-                        resizeMode="cover"
-                        style={{ width: CARD_WIDTH - 12, height: CARD_IMAGE_HEIGHT }}
-                    />
-                ) : (
-                    <View style={styles.cardImageFallback}>
-                        <Ionicons name="leaf" size={34} color="#FFFFFF" />
-                    </View>
-                )}
-                <View style={styles.areaBadge}>
-                    <Ionicons name="location" size={10} color={HOME.primary} />
-                    <Text style={styles.areaText} numberOfLines={1}>
-                        {place.area}
-                    </Text>
-                </View>
-            </View>
-
-            <Text style={styles.cardName} numberOfLines={1}>
-                {place.name}
-            </Text>
-
-            <View style={styles.cardMeta}>
-                {place.rating !== undefined ? (
-                    <>
-                        <Ionicons name="star" size={12} color="#F2A33A" />
-                        <Text style={styles.cardMetaText}>{place.rating.toFixed(1)}/5</Text>
-                    </>
-                ) : null}
-                {place.hours ? (
-                    <>
-                        <Text style={styles.cardMetaDivider}>|</Text>
-                        <Ionicons name="time-outline" size={12} color={HOME.body} />
-                        <Text style={styles.cardMetaText} numberOfLines={1}>
-                            {place.hours}
+        <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={place.name}
+            onPress={() => router.push({ pathname: '/destination/[id]', params: { id: place.id } })}
+            style={({ pressed }) => [styles.card, pressed && { opacity: 0.85 }]}
+        >
+            <View style={styles.card}>
+                <View style={styles.cardImageWrap}>
+                    {place.imageUrl ? (
+                        <Image
+                            source={{ uri: place.imageUrl }}
+                            resizeMode="cover"
+                            style={{ width: CARD_WIDTH - 12, height: CARD_IMAGE_HEIGHT }}
+                        />
+                    ) : (
+                        <View style={styles.cardImageFallback}>
+                            <Ionicons name="leaf" size={34} color="#FFFFFF" />
+                        </View>
+                    )}
+                    <View style={styles.areaBadge}>
+                        <Ionicons name="location" size={10} color={HOME.primary} />
+                        <Text style={styles.areaText} numberOfLines={1}>
+                            {place.area}
                         </Text>
-                    </>
+                    </View>
+                </View>
+
+                <Text style={styles.cardName} numberOfLines={1}>
+                    {place.name}
+                </Text>
+
+                <View style={styles.cardMeta}>
+                    {place.rating !== undefined ? (
+                        <>
+                            <Ionicons name="star" size={12} color="#F2A33A" />
+                            <Text style={styles.cardMetaText}>{place.rating.toFixed(1)}/5</Text>
+                        </>
+                    ) : null}
+                    {place.hours ? (
+                        <>
+                            <Text style={styles.cardMetaDivider}>|</Text>
+                            <Ionicons name="time-outline" size={12} color={HOME.body} />
+                            <Text style={styles.cardMetaText} numberOfLines={1}>
+                                {place.hours}
+                            </Text>
+                        </>
+                    ) : null}
+                </View>
+
+                {place.price ? (
+                    <View style={styles.pricePill}>
+                        <Text style={styles.priceText} numberOfLines={1}>
+                            {place.price}
+                        </Text>
+                    </View>
                 ) : null}
             </View>
-
-            {place.price ? (
-                <View style={styles.pricePill}>
-                    <Text style={styles.priceText} numberOfLines={1}>
-                        {place.price}
-                    </Text>
-                </View>
-            ) : null}
-        </View>
+        </Pressable>
     );
 }
 
