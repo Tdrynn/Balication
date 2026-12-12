@@ -1,10 +1,23 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSyncExternalStore } from 'react';
 
-import { findRegencyByText } from '@/lib/regencies';
+import { REGENCIES, findRegencyByText } from '@/lib/regencies';
+import { api } from '@/lib/http';
 import { matchedCategories } from '@/lib/preference-categories';
-import type { Destination } from '@/lib/destinations';
+import { normalize, type Destination } from '@/lib/destinations';
 import type { TranslationKey } from '@/lib/translations';
+import { fetchRoadLegs } from '@/lib/routes';
+import {
+    DEFAULT_VEHICLE,
+    applyRoadLegs,
+    carsNeeded,
+    getVehicle,
+    leg,
+    planDays,
+    totalKm as sumKm,
+    transportCostFor,
+    type Geo,
+} from '@/lib/trip-planner';
 
 // ---------------------------------------------------------------------------
 // Pilihan formulir "Travel Preferences"
@@ -13,7 +26,6 @@ import type { TranslationKey } from '@/lib/translations';
 export type BudgetOption = {
     id: string;
     labelKey: TranslationKey;
-    /** batas atas total biaya per orang untuk seluruh perjalanan (rupiah) */
     max: number;
 };
 
@@ -27,17 +39,16 @@ export const BUDGET_OPTIONS: BudgetOption[] = [
 export const DURATION_OPTIONS = [1, 2, 3, 4, 5, 7];
 export const TRAVELER_OPTIONS = [1, 2, 3, 4, 5, 6, 8, 10];
 
-/** Hasil formulir + pilihan destinasi; dibagi antar layar selama pengguna menyusun rencana. */
 export type TripDraft = {
-    /** id kategori preferensi (lihat preference-categories.ts) */
     categories: string[];
-    /** id kabupaten; kosong = semua wilayah */
     regencyIds: string[];
     budgetId: string;
     days: number;
     travelers: number;
-    /** id destinasi yang dicentang di layar rekomendasi */
     selectedIds: string[];
+    vehicleId?: string;
+    stayId?: string | null;
+    destinationIds?: string[];
 };
 
 const EMPTY_DRAFT: TripDraft = {
@@ -47,6 +58,9 @@ const EMPTY_DRAFT: TripDraft = {
     days: 0,
     travelers: 0,
     selectedIds: [],
+    vehicleId: DEFAULT_VEHICLE,
+    stayId: null,
+    destinationIds: [],
 };
 
 // ---------------------------------------------------------------------------
@@ -117,12 +131,18 @@ export type Stop = {
     start: number;
     /** durasi kunjungan dalam menit */
     duration: number;
+    /** perkiraan perjalanan dari tempat sebelumnya (atau dari penginapan untuk tempat pertama) */
+    travelMinutes?: number;
+    travelKm?: number;
 };
 
 export type Day = {
     /** nama kawasan, contoh "Seminyak & Kuta" */
     title: string;
     stops: Stop[];
+    /** perkiraan perjalanan kembali ke penginapan di akhir hari */
+    returnMinutes?: number;
+    returnKm?: number;
 };
 
 export type Itinerary = {
@@ -134,11 +154,169 @@ export type Itinerary = {
     totalCost: number;
     /** total jam kunjungan */
     totalHours: number;
+    /** perkiraan biaya transportasi (sudah termasuk dalam totalCost) dan jarak tempuh total */
+    transportCost?: number;
+    totalKm?: number;
+    /** tempat yang tidak muat di jumlah hari yang dipilih (jarak + durasi terlalu besar) */
+    unscheduled?: Destination[];
+    /** 'road' = jarak dari rute jalan (OSRM); kosong/'estimate' = perkiraan garis lurus */
+    routing?: 'road' | 'estimate';
+    /** kendaraan yang dipakai menghitung biaya transportasi; kosong = mobil + sopir */
+    vehicleId?: string;
 };
 
 const itineraryStore = createStore<Itinerary | null>(null, 'itinerary_v1');
 export const useItinerary = () => itineraryStore.use();
-export const saveItinerary = (value: Itinerary | null) => itineraryStore.set(value);
+
+// --- Sinkron dengan backend ----------------------------------------------------
+type ServerItinerary = {
+    createdAt?: string;
+    vehicleId?: string;
+    travelers: number;
+    totalCost: number;
+    totalHours: number;
+    stay?: unknown;
+    days: {
+        title: string;
+        stops: { startMinutes: number; durationMinutes: number; destination?: unknown }[];
+    }[];
+};
+
+function toServer(value: Itinerary) {
+    return {
+        travelers: value.travelers,
+        vehicleId: getVehicle(value.vehicleId).id,
+        totalCost: Math.round(value.totalCost),
+        totalHours: Math.round(value.totalHours),
+        stayDestinationId: value.stay?.id ?? null,
+        days: value.days.map((day) => ({
+            title: day.title,
+            stops: day.stops.map((s) => ({
+                destinationId: s.destination.id,
+                startMinutes: Math.round(s.start),
+                durationMinutes: Math.round(s.duration),
+            })),
+        })),
+    };
+}
+
+/** Total km satu hari (antar tempat + kembali ke penginapan). */
+const dayKm = (day: Day) => day.stops.reduce((s, x) => s + (x.travelKm ?? 0), 0) + (day.returnKm ?? 0);
+
+function fromServer(raw: ServerItinerary): Itinerary {
+    const days: Day[] = raw.days.map((day) => ({
+        title: day.title,
+        stops: day.stops
+            .map((s) => {
+                const destination = normalize(s.destination, 0);
+                return destination
+                    ? { destination, start: s.startMinutes, duration: s.durationMinutes }
+                    : null; // destinasi sudah dihapus admin: lewati
+            })
+            .filter((s): s is Stop => s !== null),
+    }));
+    const stay = raw.stay ? (normalize(raw.stay, 0) ?? undefined) : undefined;
+    const annotated = annotateTravel(days.filter((d) => d.stops.length > 0), stay);
+    const km = sumKm(annotated);
+    const vehicle = getVehicle(raw.vehicleId);
+    return {
+        createdAt: raw.createdAt ? Date.parse(raw.createdAt) || Date.now() : Date.now(),
+        travelers: raw.travelers,
+        days: annotated,
+        stay,
+        totalCost: raw.totalCost,
+        totalHours: raw.totalHours,
+        totalKm: km,
+        transportCost: transportCostFor(vehicle, annotated.map(dayKm), raw.travelers),
+        vehicleId: vehicle.id,
+    };
+}
+
+function pushToServer(value: Itinerary) {
+    api('/me/itineraries/latest', { method: 'PUT', body: toServer(value) }).catch(() => {
+        // offline / server mati: jadwal tetap ada di perangkat
+    });
+}
+
+const hasOwnCoords = (d: Destination) => d.latitude != null && d.longitude != null;
+
+/**
+ * Ganti perkiraan jarak dengan jarak jalan sebenarnya (OSRM lewat backend), satu panggilan per hari.
+ * Hari yang ada tempatnya tanpa koordinat sendiri, atau yang panggilannya gagal, tetap memakai perkiraan.
+ * reschedule=true: jam kunjungan dihitung ulang (itinerary baru); false: jam yang tersimpan dipertahankan.
+ * Mengembalikan null bila tidak ada satu hari pun yang berhasil diperbarui.
+ */
+export async function refineWithRoads(it: Itinerary, reschedule: boolean): Promise<Itinerary | null> {
+    let refinedDays = 0;
+    const days = await Promise.all(
+        it.days.map(async (day) => {
+            const stay = it.stay;
+            const places = [...(stay ? [stay] : []), ...day.stops.map((s) => s.destination), ...(stay ? [stay] : [])];
+            if (places.length < 2 || !places.every(hasOwnCoords)) return day;
+            const points = places.map((d) => ({ lat: d.latitude as number, lng: d.longitude as number }));
+            const legs = await fetchRoadLegs(points);
+            const applied = legs
+                ? applyRoadLegs(day.stops, legs, Boolean(stay), reschedule, getVehicle(it.vehicleId).trafficFactor)
+                : null;
+            if (!applied) return day;
+            refinedDays += 1;
+            return { ...day, stops: applied.stops, returnMinutes: applied.returnMinutes, returnKm: applied.returnKm };
+        }),
+    );
+    if (refinedDays === 0) return null;
+
+    const km = sumKm(days);
+    const transport = transportCostFor(getVehicle(it.vehicleId), days.map(dayKm), it.travelers);
+    const base = it.totalCost - (it.transportCost ?? 0); // biaya selain transportasi
+    return {
+        ...it,
+        days,
+        totalKm: km,
+        transportCost: transport,
+        totalCost: base + transport,
+        routing: 'road',
+    };
+}
+
+/**
+ * Simpan di perangkat segera, lalu perbarui jarak dengan rute jalan di latar belakang dan kirim hasil akhirnya
+ * ke server (gagal kirim tidak menghilangkan jadwal). Bila jadwal diganti selagi menunggu, hasil lama dibuang.
+ */
+export function saveItinerary(value: Itinerary | null) {
+    itineraryStore.set(value);
+    if (!value) return;
+    refineWithRoads(value, true)
+        .catch(() => null)
+        .then((refined) => {
+            if (itineraryStore.get() !== value) return; // sudah diganti jadwal lain
+            if (refined) itineraryStore.set(refined);
+            pushToServer(refined ?? value);
+        });
+}
+
+/** Kosongkan dari memori dan penyimpanan perangkat (dipanggil saat keluar akun). */
+export const resetItinerary = () => itineraryStore.set(null);
+
+/** Ambil itinerary terakhir dari server. 404 = belum ada. Error jaringan: biarkan data perangkat. */
+export async function loadItineraryFromServer(): Promise<void> {
+    try {
+        const raw = await api<ServerItinerary>('/me/itineraries/latest', { timeoutMs: 8000 });
+        const value = fromServer(raw);
+        itineraryStore.set(value.days.length > 0 ? value : null);
+        if (value.days.length > 0) {
+            // jam dari server dipertahankan; hanya jarak/biaya yang dipertajam
+            refineWithRoads(value, false)
+                .then((refined) => {
+                    if (refined && itineraryStore.get() === value) itineraryStore.set(refined);
+                })
+                .catch(() => { });
+        }
+    } catch (e) {
+        if (e instanceof Error && 'status' in e && (e as { status: number }).status === 404) {
+            itineraryStore.set(null);
+        }
+    }
+}
 
 // ---------------------------------------------------------------------------
 // Logika rekomendasi dan penyusunan jadwal
@@ -195,63 +373,94 @@ export function preselect(list: Destination[], draft: TripDraft): string[] {
     return chosen;
 }
 
-const DAY_START = 9 * 60;
-const TRAVEL_GAP = 45;
-const STOP_MINUTES: Record<Destination['kind'], number> = {
-    Destination: 120,
-    Activity: 180,
-    Accommodation: 0,
+/** Titik koordinat: milik destinasi, atau pusat kabupatennya bila koordinat kosong. */
+export const geoOf: Geo = (d) => {
+    if (d.latitude != null && d.longitude != null) return { lat: d.latitude, lng: d.longitude };
+    const regency = REGENCIES.find((r) => r.id === d.regencyId) ?? findRegencyByText(d.area);
+    return regency ? { lat: regency.latitude, lng: regency.longitude } : null;
 };
 
 /** "Seminyak, Kuta, Badung Regency" -> "Seminyak" */
 const placeName = (area: string) => area.split(',')[0]?.trim() || area;
 
-/** Susun jadwal harian dari destinasi yang dicentang. */
+/** Isi perkiraan perjalanan pada jadwal yang urutannya sudah ada (mis. dimuat dari server). */
+function annotateTravel(days: Day[], stay?: Destination): Day[] {
+    return days.map((day) => {
+        const stops = day.stops.map((stop, i) => {
+            const from = i === 0 ? stay : day.stops[i - 1].destination;
+            const l = from ? leg(from, stop.destination, geoOf) : { km: 0, minutes: 0 };
+            return { ...stop, travelMinutes: l.minutes, travelKm: l.km };
+        });
+        const last = stops[stops.length - 1];
+        const back = stay && last ? leg(last.destination, stay, geoOf) : { km: 0, minutes: 0 };
+        return { ...day, stops, returnMinutes: back.minutes, returnKm: back.km };
+    });
+}
+
+/**
+ * Susun jadwal harian dari destinasi yang dicentang.
+ * - Urutan kunjungan dicari yang terpendek, jadi tempat yang berdekatan dikunjungi berurutan
+ *   (tidak lagi Buleleng -> Badung -> Buleleng).
+ * - Waktu antar tempat dihitung dari jarak (bukan angka tetap) dan jarak ke/dari penginapan ikut diperhitungkan.
+ * - Biaya transportasi diperkirakan dari total jarak tempuh. Lihat asumsi di trip-planner.ts.
+ * - Tempat yang tidak muat dalam jumlah hari yang dipilih dilaporkan di `unscheduled`.
+ */
 export function buildItinerary(selected: Destination[], draft: TripDraft): Itinerary {
-    const days = Math.max(1, draft.days);
+    const dayCount = Math.max(1, draft.days);
     const travelers = Math.max(1, draft.travelers);
     const stay = selected.find((d) => d.kind === 'Accommodation');
+    // tempat makan ikut di sini: planDays memisahkannya dan menjadikannya makan siang/malam
     const visits = selected.filter((d) => d.kind !== 'Accommodation');
 
-    // Kelompokkan yang berdekatan: urutkan menurut wilayah lalu lintang, supaya satu hari
-    // tidak bolak-balik antar kabupaten.
-    const ordered = [...visits].sort((a, b) => {
-        const ra = a.regencyId ?? '';
-        const rb = b.regencyId ?? '';
-        return ra.localeCompare(rb) || (b.latitude ?? 0) - (a.latitude ?? 0);
-    });
+    const plan = planDays(visits, dayCount, stay ?? null, geoOf);
 
-    // Bagi rata: 7 tempat / 3 hari -> 3, 2, 2
-    const perDay = Array.from({ length: days }, (_, i) =>
-        Math.floor(ordered.length / days) + (i < ordered.length % days ? 1 : 0),
-    );
+    const days: Day[] = plan.days.map((pd) => ({
+        title: [...new Set(pd.stops.map((s) => placeName(s.destination.area)))].slice(0, 2).join(' & '),
+        stops: pd.stops.map((s) => ({
+            destination: s.destination,
+            start: s.start,
+            duration: s.duration,
+            travelMinutes: s.travelMinutes,
+            travelKm: s.travelKm,
+        })),
+        returnMinutes: pd.returnMinutes,
+        returnKm: pd.returnKm,
+    }));
 
-    let cursor = 0;
-    const result: Day[] = [];
-    for (const count of perDay) {
-        const slice = ordered.slice(cursor, cursor + count);
-        cursor += count;
-        if (slice.length === 0) continue;
-
-        let time = DAY_START;
-        const stops: Stop[] = slice.map((destination) => {
-            const duration = STOP_MINUTES[destination.kind];
-            const stop = { destination, start: time, duration };
-            time += duration + TRAVEL_GAP;
-            return stop;
-        });
-
-        const places = [...new Set(slice.map((d) => placeName(d.area)))].slice(0, 2);
-        result.push({ title: places.join(' & '), stops });
-    }
-
-    const nights = Math.max(1, days - 1);
-    const totalCost = selected.reduce((sum, d) => sum + stopCost(d, travelers, nights), 0);
+    const km = sumKm(days);
+    const vehicle = getVehicle(draft.vehicleId);
+    const transport = transportCostFor(vehicle, days.map(dayKm), travelers);
+    const nights = Math.max(1, dayCount - 1);
+    const scheduled = [...days.flatMap((d) => d.stops.map((s) => s.destination)), ...(stay ? [stay] : [])];
+    const base = scheduled.reduce((sum, d) => sum + stopCost(d, travelers, nights), 0);
     const totalHours = Math.round(
-        result.reduce((sum, day) => sum + day.stops.reduce((s, x) => s + x.duration, 0), 0) / 60,
+        days.reduce((sum, day) => sum + day.stops.reduce((s, x) => s + x.duration, 0), 0) / 60,
     );
 
-    return { createdAt: Date.now(), travelers, days: result, stay, totalCost, totalHours };
+    return {
+        createdAt: Date.now(),
+        travelers,
+        days,
+        stay,
+        totalCost: base + transport,
+        totalHours,
+        transportCost: transport,
+        totalKm: km,
+        vehicleId: vehicle.id,
+        unscheduled: plan.unscheduled.length > 0 ? plan.unscheduled : undefined,
+    };
+}
+
+export { carsNeeded };
+
+/** 75 -> "1 j 15 mnt" (id) / "1 h 15 min" (en) */
+export function formatDuration(minutes: number, language: 'en' | 'id'): string {
+    const h = Math.floor(minutes / 60);
+    const m = minutes % 60;
+    const hu = language === 'id' ? 'j' : 'h';
+    const mu = language === 'id' ? 'mnt' : 'min';
+    if (h === 0) return `${m} ${mu}`;
+    return m === 0 ? `${h} ${hu}` : `${h} ${hu} ${m} ${mu}`;
 }
 
 /** 540 -> "9:00 AM" (en) atau "09.00" (id) */

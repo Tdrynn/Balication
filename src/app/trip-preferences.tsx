@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { TextInput, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { HOME, SIDE } from '@/components/home/home-theme';
@@ -135,6 +135,7 @@ export default function TripPreferencesScreen() {
 
                 {/* Anggaran */}
                 <Text style={styles.label}>{t('trip.budget')}</Text>
+                <Text style={styles.label1}>{t('trip.budget.subtitle')}</Text>
                 <View style={styles.chips}>
                     {BUDGET_OPTIONS.map((b) => {
                         const on = budgetId === b.id;
@@ -244,10 +245,18 @@ const styles = StyleSheet.create({
     label: {
         paddingHorizontal: SIDE,
         marginTop: 22,
-        marginBottom: 10,
+        marginBottom: 1,
         color: HOME.title,
         fontSize: 16,
         fontWeight: '800',
+    },
+    label1: {
+        paddingHorizontal: SIDE,
+        marginTop: 2,
+        marginBottom: 10,
+        color: HOME.body,
+        fontSize: 14,
+        lineHeight: 20,
     },
     chips: {
         flexDirection: 'row',

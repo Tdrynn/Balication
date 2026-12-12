@@ -79,6 +79,9 @@ export type Destination = {
     name: string;
     location: string;
     image: string | null;
+    rating: number;
+    price: number;
+    priceUnit: 'person' | 'night';
 };
 
 /** Ambil nilai teks pertama yang ada dari daftar nama field. */
@@ -89,6 +92,15 @@ function text(raw: Raw, keys: string[]): string | null {
         if (typeof value === 'number') return String(value);
     }
     return null;
+}
+
+function number(raw: Raw, keys: string[]): number {
+    for (const key of keys) {
+        const value = raw[key];
+        if (typeof value === 'number' && Number.isFinite(value)) return value;
+        if (typeof value === 'string' && value.trim() && Number.isFinite(Number(value))) return Number(value);
+    }
+    return 0;
 }
 
 function firstImage(raw: Raw): string | null {
@@ -113,7 +125,7 @@ function toAbsolute(url: string | null): string | null {
  */
 function toDestination(raw: Raw, index: number): Destination {
     const location =
-        text(raw, ['location', 'city', 'regency', 'kabupaten', 'address', 'lokasi']) ??
+        text(raw, ['area', 'location', 'city', 'regency', 'kabupaten', 'address', 'lokasi']) ??
         (isRecord(raw.location) ? text(raw.location, ['name', 'city', 'regency']) : null) ??
         '';
 
@@ -125,6 +137,9 @@ function toDestination(raw: Raw, index: number): Destination {
             text(raw, ['image', 'image_url', 'imageUrl', 'thumbnail', 'photo', 'cover']) ??
             firstImage(raw),
         ),
+        rating: number(raw, ['rating', 'score']),
+        price: number(raw, ['price', 'harga']),
+        priceUnit: raw.priceUnit === 'night' ? 'night' : 'person',
     };
 }
 

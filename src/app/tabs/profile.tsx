@@ -20,6 +20,7 @@ import { AccountDialog } from '@/components/profile/account-dialog';
 import { Avatar } from '@/components/profile/avatar';
 import { AvatarDialog } from '@/components/profile/avatar-dialog';
 import { LanguageDialog } from '@/components/profile/language-dialog';
+import { ResetChatDialog } from '@/components/profile/reset-chat';
 import { useAuth } from '@/context/auth';
 import { useLanguage } from '@/context/language';
 import { LANGUAGES } from '@/lib/translations';
@@ -68,6 +69,7 @@ export default function ProfileScreen() {
   const { account, signOut, updateAccount } = useAuth();
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [languageOpen, setLanguageOpen] = useState(false);
+  const [confirmReset, setConfirmReset] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
   const [avatarOpen, setAvatarOpen] = useState(false);
   const { t, language } = useLanguage();
@@ -82,18 +84,6 @@ export default function ProfileScreen() {
       icon: 'person',
     },
     {
-      key: 'notifications',
-      title: t('profile.notifications'),
-      subtitle: t('profile.notifications.sub'),
-      icon: 'notifications',
-    },
-    {
-      key: 'chat',
-      title: t('profile.chat'),
-      subtitle: t('profile.chat.sub'),
-      icon: 'chatbubble-ellipses',
-    },
-    {
       key: 'preferences',
       title: t('profile.preferences'),
       subtitle: t('profile.preferences.sub'),
@@ -104,6 +94,13 @@ export default function ProfileScreen() {
       title: t('profile.language'),
       subtitle: currentLanguage,
       icon: 'language',
+    },
+    {
+      key: 'reset-chat',
+      title: t('profile.resetChat'),
+      subtitle: t('profile.resetChat.sub'),
+      icon: 'chatbubble-ellipses',
+      danger: true,
     },
     {
       key: 'logout',
@@ -133,11 +130,14 @@ export default function ProfileScreen() {
       setLanguageOpen(true);
       return;
     }
+    if (key === 'reset-chat') {
+      setConfirmReset(true);
+      return;
+    }
     if (key === 'account') {
       setAccountOpen(true);
       return;
     }
-    // TODO: buka halaman Notifications dan Chat Preferences
   };
 
   const confirmLogout = async () => {
@@ -251,6 +251,7 @@ export default function ProfileScreen() {
 
       {/* Dialog: bahasa, informasi akun, foto profil */}
       <LanguageDialog visible={languageOpen} onClose={() => setLanguageOpen(false)} />
+      <ResetChatDialog visible={confirmReset} onClose={() => setConfirmReset(false)} />
       <AccountDialog
         visible={accountOpen}
         onClose={() => setAccountOpen(false)}

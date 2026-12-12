@@ -117,8 +117,7 @@ export default function HomeScreen() {
                     </Text>
                     <Pressable
                         accessibilityRole="button"
-                        // TODO: arahkan ke halaman Chat Bot
-                        onPress={() => { }}
+                        onPress={() => router.push('/tabs/chatbot')}
                         style={({ pressed }) => [styles.planButton, pressed && styles.pressed]}
                     >
                         <Ionicons name="sparkles-outline" size={16} color="#FFFFFF" />

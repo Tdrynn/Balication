@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { StatusBar } from 'expo-status-bar';
-import { type ComponentRef, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import {
   Image,
   Keyboard,
@@ -25,24 +25,35 @@ import {
 } from '@/components/chat/chat-parts';
 import { HOME, SIDE } from '@/components/home/home-theme';
 import { useAuth } from '@/context/auth';
-import { SUGGESTIONS, askAI } from '@/lib/chat-api';
+import { useLanguage } from '@/context/language';
+import { PlanCard } from '@/components/chat/plan-card';
+import {
+  askAI,
+  chatCopy,
+  fetchChatHistory,
+  useChatResetVersion,
+  type ChatPlan,
+} from '@/lib/chat-api';
 
-const LOGO = require('@/assets/images/icon.png');
 const ORNAMENT = require('@/assets/images/decoration.png');
 const ORNAMENT_RATIO = 1.6;
 
 const GREETING =
   "Hi! I'm your Balication AI.\nAsk me anything about Bali - from travel recommendations, activities, accommodation, to custom itineraries.\n\nHow can I help you today?";
 
+type ChatItem = ChatMessage & { plan?: ChatPlan };
+
+const greeting = (): ChatItem => ({ id: 'greeting', role: 'ai', text: GREETING, time: new Date() });
+
 export default function ChatbotScreen() {
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
+  const { width, height: windowHeight } = useWindowDimensions();
   const { account } = useAuth();
+  const { language } = useLanguage();
+  const copy = chatCopy(language);
   const initial = (account?.name ?? 'U').trim().charAt(0).toUpperCase() || 'U';
 
-  const [messages, setMessages] = useState<ChatMessage[]>(() => [
-    { id: 'greeting', role: 'ai', text: GREETING, time: new Date() },
-  ]);
+  const [messages, setMessages] = useState<ChatItem[]>(() => [greeting()]);
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
   const [keyboardOpen, setKeyboardOpen] = useState(false);
@@ -58,6 +69,32 @@ export default function ChatbotScreen() {
     };
   }, []);
 
+  // Muat riwayat dari server saat layar dibuka. Dilewati bila pengguna sudah mengirim pesan selagi memuat.
+  const signedIn = Boolean(account);
+  const touched = useRef(false);
+  useEffect(() => {
+    if (!signedIn) return;
+    const controller = new AbortController();
+    fetchChatHistory(language, controller.signal)
+      .then((items) => {
+        if (!alive.current || touched.current || items.length === 0) return;
+        setMessages([greeting(), ...items]);
+      })
+      .catch(() => {
+        // offline / belum login: tetap tampilkan sapaan
+      });
+    return () => controller.abort();
+  }, [signedIn]);
+
+  // Reset chat dari layar Profil: kembali ke sapaan awal
+  const resetVersion = useChatResetVersion();
+  useEffect(() => {
+    if (resetVersion === 0) return;
+    touched.current = false;
+    setMessages([greeting()]);
+  }, [resetVersion]);
+
+  // Saat keyboard terbuka, navbar tersembunyi, jadi ruang bawah tidak perlu besar
   useEffect(() => {
     const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
     const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
@@ -69,7 +106,15 @@ export default function ChatbotScreen() {
     };
   }, []);
 
-  const bottomSpace = keyboardOpen ? 8 : insets.bottom + 98;
+  const NAV_CLEARANCE = 98;
+  const rootRef = useRef<React.ElementRef<typeof View>>(null);
+  const [reserved, setReserved] = useState(0);
+  const measureReserved = () => {
+    rootRef.current?.measureInWindow((_x, y, _w, h) => {
+      if (h > 0) setReserved(Math.max(0, Math.round(windowHeight - (y + h))));
+    });
+  };
+  const bottomSpace = keyboardOpen ? 8 : Math.max(8, NAV_CLEARANCE - reserved);
 
   const source = Image.resolveAssetSource(ORNAMENT);
   const sw = source?.width;
@@ -78,7 +123,7 @@ export default function ChatbotScreen() {
 
   const hasConversation = messages.some((m) => m.role === 'user');
 
-  const push = (message: Omit<ChatMessage, 'id' | 'time'>) => {
+  const push = (message: Omit<ChatItem, 'id' | 'time'>) => {
     counter.current += 1;
     setMessages((prev) => [
       ...prev,
@@ -91,17 +136,27 @@ export default function ChatbotScreen() {
     if (!text || busy) return;
 
     setInput('');
+    touched.current = true;
     push({ role: 'user', text });
     setBusy(true);
 
+    // Riwayat untuk konteks AI: 10 pesan terakhir, tanpa sapaan awal
+    const history = messages
+      .filter((m) => m.id !== 'greeting')
+      .slice(-10)
+      .map((m) => ({
+        role: m.role === 'ai' ? ('assistant' as const) : ('user' as const),
+        text: m.text.slice(0, 1500),
+      }));
+
     try {
-      const reply = await askAI(text);
-      if (alive.current) push({ role: 'ai', text: reply.text, places: reply.places });
+      const reply = await askAI(text, { language, history });
+      if (alive.current) push({ role: 'ai', text: reply.text, places: reply.places, plan: reply.plan });
     } catch {
       if (alive.current) {
         push({
           role: 'ai',
-          text: 'Sorry, I could not reach the assistant right now. Please try again in a moment.',
+          text: copy.unreachable,
         });
       }
     } finally {
@@ -112,7 +167,7 @@ export default function ChatbotScreen() {
   const canSend = input.trim().length > 0 && !busy;
 
   return (
-    <View style={styles.root}>
+    <View ref={rootRef} onLayout={measureReserved} style={styles.root}>
       <StatusBar style="dark" />
 
       <Image
@@ -129,7 +184,7 @@ export default function ChatbotScreen() {
       >
         {/* Header */}
         <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
-          <Text style={styles.brand}>Chatbot</Text>
+          <Text style={styles.brand}>Balication</Text>
         </View>
 
         {/* Percakapan */}
@@ -143,7 +198,10 @@ export default function ChatbotScreen() {
           >
             {messages.map((message) =>
               message.role === 'ai' ? (
-                <AiMessage key={message.id} message={message} />
+                <View key={message.id}>
+                  <AiMessage message={message.id === 'greeting' ? { ...message, text: copy.greeting } : message} />
+                  {message.plan ? <PlanCard plan={message.plan} /> : null}
+                </View>
               ) : (
                 <UserMessage key={message.id} message={message} initial={initial} />
               ),
@@ -154,7 +212,7 @@ export default function ChatbotScreen() {
             {/* Pertanyaan bawaan: tampil penuh sebelum percakapan dimulai */}
             {!hasConversation ? (
               <View style={styles.chipsWrap}>
-                {SUGGESTIONS.slice(0, 4).map((item) => (
+                {copy.suggestions.slice(0, 4).map((item) => (
                   <SuggestionChip
                     key={item.label}
                     label={item.label}
@@ -176,7 +234,7 @@ export default function ChatbotScreen() {
             style={styles.chipStripScroll}
             contentContainerStyle={styles.chipStrip}
           >
-            {SUGGESTIONS.map((item) => (
+            {copy.suggestions.map((item) => (
               <SuggestionChip
                 key={item.label}
                 label={item.label}
@@ -190,19 +248,10 @@ export default function ChatbotScreen() {
         {/* Kolom input */}
         <View style={[styles.inputRow, { paddingBottom: bottomSpace }]}>
           <View style={styles.inputBox}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Lampirkan gambar"
-              hitSlop={8}
-              // TODO: pilih gambar dengan expo-image-picker
-              onPress={() => { }}
-            >
-              <Ionicons name="image-outline" size={24} color={HOME.primary} />
-            </Pressable>
             <TextInput
               value={input}
               onChangeText={setInput}
-              placeholder="Type your message..."
+              placeholder={copy.placeholder}
               placeholderTextColor={HOME.muted}
               returnKeyType="send"
               multiline
@@ -214,7 +263,7 @@ export default function ChatbotScreen() {
 
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Kirim"
+            accessibilityLabel={copy.send}
             disabled={!canSend}
             onPress={() => send()}
             style={({ pressed }) => [
@@ -262,9 +311,9 @@ const styles = StyleSheet.create({
   },
   chatArea: {
     flex: 1,
-    borderRadius: 28,
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
     borderWidth: 1,
-    minHeight: '65%',
     borderBottomWidth: 0,
     borderColor: HOME.border,
     backgroundColor: 'rgba(255, 255, 255, 0.75)',
@@ -296,6 +345,8 @@ const styles = StyleSheet.create({
     gap: 10,
     paddingHorizontal: SIDE,
     paddingTop: 10,
+    // sama dengan area chat dan deretan chip, supaya panel terlihat menyatu sampai ke kolom ketik
+    backgroundColor: 'rgba(255, 255, 255, 0.75)',
   },
   inputBox: {
     flex: 1,

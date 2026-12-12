@@ -3,7 +3,6 @@ import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
 import {
-  ActivityIndicator,
   FlatList,
   Pressable,
   ScrollView,
@@ -14,6 +13,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { HOME, SIDE } from '@/components/home/home-theme';
+import { ResultListSkeleton } from '@/components/skeleton';
 import { FilterToggle, animateLayout } from '@/components/search/filter-toggle';
 import { OptionSheet } from '@/components/search/option-sheet';
 import { ResultCard } from '@/components/search/result-card';
@@ -21,6 +21,8 @@ import { useLanguage } from '@/context/language';
 import { useRemote } from '@/hooks/use-remote';
 import {
   KINDS,
+  categoryLabelMap,
+  categoryParts,
   PRICE_OPTIONS,
   RATING_OPTIONS,
   fetchDestinations,
@@ -78,7 +80,7 @@ function FilterPill({
 export default function WishlistScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const wishlist = useWishlist();
 
   const [kind, setKind] = useState<KindFilter>('All');
@@ -109,9 +111,12 @@ export default function WishlistScreen() {
   const hasSaved = saved.length > 0;
 
   // Pilihan filter (teks diterjemahkan saat dibuat)
+  const categoryLabels = categoryLabelMap(saved, language);
   const categoryOptions: Option[] = [
     { id: ANY, label: t('filter.anyCategory') },
-    ...[...new Set(saved.map((d) => d.category))].map((c) => ({ id: c, label: c })),
+    ...[...new Set(saved.flatMap((d) => categoryParts(d.category)))]
+      .sort()
+      .map((c) => ({ id: c, label: categoryLabels.get(c) ?? c })),
   ];
   const locationOptions: Option[] = [
     { id: ANY, label: t('filter.allLocations') },
@@ -129,7 +134,7 @@ export default function WishlistScreen() {
 
   const results = saved.filter((d) => {
     if (kind !== 'All' && d.kind !== kind) return false;
-    if (category !== ANY && d.category !== category) return false;
+    if (category !== ANY && !categoryParts(d.category).includes(category)) return false;
     if (regencyId !== ANY && d.regencyId !== regencyId) return false;
     if (!price.test(d.price)) return false;
     if (d.rating < minRating) return false;
@@ -298,7 +303,7 @@ export default function WishlistScreen() {
       {destinations.loading && !destinations.data ? (
         <View style={{ paddingTop: insets.top + 12 }}>
           {hero}
-          <ActivityIndicator color={HOME.primary} style={styles.loader} />
+          <ResultListSkeleton />
         </View>
       ) : destinations.error && !destinations.data ? (
         <View style={{ paddingTop: insets.top + 12 }}>
@@ -383,7 +388,7 @@ export default function WishlistScreen() {
         title={activeSheet?.title ?? ''}
         options={activeSheet?.options ?? []}
         selectedId={activeSheet?.selectedId ?? ANY}
-        onSelect={activeSheet?.onSelect ?? (() => { })}
+        onSelect={activeSheet?.onSelect ?? (() => {})}
         onClose={() => setSheet(null)}
       />
     </View>
@@ -413,7 +418,7 @@ const styles = StyleSheet.create({
   },
   title: {
     color: HOME.title,
-    fontSize: 22,
+    fontSize: 26,
     fontWeight: '800',
   },
   subtitle: {

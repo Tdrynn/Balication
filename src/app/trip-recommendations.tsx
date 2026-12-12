@@ -1,427 +1,144 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter, type Href } from 'expo-router';
-import { StatusBar } from 'expo-status-bar';
-import { useState } from 'react';
-import {
-    ActivityIndicator,
-    FlatList,
-    Pressable,
-    ScrollView,
-    StyleSheet,
-    Text,
-    View,
-} from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useMemo, useState, type ComponentProps } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { Cover } from '@/components/destination/cover';
-import { HOME, SIDE } from '@/components/home/home-theme';
+import { HOME } from '@/components/home/home-theme';
+import { PickScreen } from '@/components/trip/pick-screen';
 import { useLanguage } from '@/context/language';
 import { useRemote } from '@/hooks/use-remote';
-import { fetchDestinations, KINDS, shortPrice, type Destination, type Kind } from '@/lib/destinations';
-import {
-    buildItinerary,
-    candidates,
-    preselect,
-    saveItinerary,
-    setTripDraft,
-    useTripDraft,
-} from '@/lib/itinerary';
+import { fetchDestinations, shortPrice } from '@/lib/destinations';
+import { setTripDraft, useTripDraft } from '@/lib/itinerary';
+import { DEFAULT_VEHICLE, VEHICLES, getVehicle, vehiclesNeeded, type VehicleId } from '@/lib/trip-planner';
+import { preselectStay, stayCandidates } from '@/lib/trip-steps';
 import type { TranslationKey } from '@/lib/translations';
-import { useWishlist } from '@/lib/wishlist-store';
 
-const KIND_KEYS: Record<Kind, TranslationKey> = {
-    Destination: 'kind.destination',
-    Activity: 'kind.activity',
-    Accommodation: 'kind.accommodation',
+const VEHICLE_ICON: Record<VehicleId, ComponentProps<typeof Ionicons>['name']> = {
+  car: 'car',
+  motor: 'bicycle',
+  taxi: 'car-sport',
+};
+const VEHICLE_LABEL: Record<VehicleId, TranslationKey> = {
+  car: 'vehicle.car',
+  motor: 'vehicle.motor',
+  taxi: 'vehicle.taxi',
+};
+const VEHICLE_DESC: Record<VehicleId, TranslationKey> = {
+  car: 'vehicle.car.desc',
+  motor: 'vehicle.motor.desc',
+  taxi: 'vehicle.taxi.desc',
 };
 
-const IMAGE_SIZE = 92;
-
-export default function TripRecommendationsScreen() {
-    const insets = useSafeAreaInsets();
-    const router = useRouter();
-    const { t } = useLanguage();
-    const draft = useTripDraft();
-    const wishlist = useWishlist();
-    const { data, loading, error, reload } = useRemote(fetchDestinations);
-
-    const [kind, setKind] = useState<Kind>('Destination');
-    const [picked, setPicked] = useState<string[] | null>(null);
-
-    const list = data ? candidates(data, draft) : [];
-    const selectedIds = picked ?? (data ? preselect(list, draft) : []);
-    const shown = list.filter((d) => d.kind === kind);
-
-    const toggle = (id: string) =>
-        setPicked((current) => {
-            const base = current ?? selectedIds;
-            return base.includes(id) ? base.filter((x) => x !== id) : [...base, id];
-        });
-
-    const visitCount = list.filter(
-        (d) => d.kind !== 'Accommodation' && selectedIds.includes(d.id),
-    ).length;
-
-    const generate = () => {
-        const chosen = list.filter((d) => selectedIds.includes(d.id));
-        setTripDraft({ selectedIds });
-        saveItinerary(buildItinerary(chosen, { ...draft, selectedIds }));
-        router.navigate('/tabs/itinerary' as Href);
-    };
-
-    const renderItem = ({ item }: { item: Destination }) => {
-        const checked = selectedIds.includes(item.id);
-        const wished = wishlist.has(item.id);
-        return (
+function VehicleChooser({
+  value,
+  onChange,
+  travelers,
+}: {
+  value: string;
+  onChange: (id: VehicleId) => void;
+  travelers: number;
+}) {
+  const { t } = useLanguage();
+  const current = getVehicle(value);
+  const count = vehiclesNeeded(current, Math.max(1, travelers));
+  return (
+    <View style={styles.vehicleBox}>
+      <Text style={styles.vehicleTitle}>{t('vehicle.title')}</Text>
+      <View style={styles.vehicleRow}>
+        {VEHICLES.map((v) => {
+          const on = v.id === current.id;
+          const price =
+            v.perDay > 0
+              ? t('vehicle.price.day', { price: shortPrice(v.perDay) })
+              : t('vehicle.price.km', { price: shortPrice(v.perKm) });
+          return (
             <Pressable
-                accessibilityRole="checkbox"
-                accessibilityState={{ checked }}
-                onPress={() => toggle(item.id)}
-                style={[styles.card, checked && styles.cardOn]}
+              key={v.id}
+              accessibilityRole="radio"
+              accessibilityState={{ selected: on }}
+              onPress={() => onChange(v.id)}
+              style={[styles.vehicle, on && styles.vehicleOn]}
             >
-                <Cover
-                    uri={item.images[0]}
-                    kind={item.kind}
-                    width={IMAGE_SIZE}
-                    height={IMAGE_SIZE}
-                    radius={16}
-                />
-
-                <View style={styles.body}>
-                    <View style={styles.titleRow}>
-                        <Text style={styles.name} numberOfLines={1}>
-                            {item.name}
-                        </Text>
-                        <Pressable
-                            accessibilityRole="button"
-                            accessibilityLabel={wished ? t('card.removeWish') : t('card.addWish')}
-                            hitSlop={8}
-                            onPress={() => wishlist.toggle(item.id)}
-                        >
-                            <Ionicons
-                                name={wished ? 'heart' : 'heart-outline'}
-                                size={20}
-                                color={wished ? '#E53935' : HOME.muted}
-                            />
-                        </Pressable>
-                        <View style={[styles.box, checked && styles.boxOn]}>
-                            {checked && <Ionicons name="checkmark" size={14} color="#FFFFFF" />}
-                        </View>
-                    </View>
-
-                    <View style={styles.row}>
-                        <Ionicons name="location" size={12} color={HOME.primary} />
-                        <Text style={styles.area} numberOfLines={1}>
-                            {item.area}
-                        </Text>
-                    </View>
-
-                    <View style={styles.pill}>
-                        <Text style={styles.pillText} numberOfLines={1}>
-                            {item.category}
-                        </Text>
-                    </View>
-
-                    <View style={styles.bottomRow}>
-                        <View style={styles.row}>
-                            <Ionicons name="star" size={12} color="#F0A93A" />
-                            <Text style={styles.rating}>{item.rating.toFixed(1)}/5</Text>
-                            <Text style={styles.price}>
-                                · {item.price === 0 ? t('filter.price.free') : shortPrice(item.price)}
-                            </Text>
-                        </View>
-                        <Pressable
-                            accessibilityRole="button"
-                            hitSlop={8}
-                            onPress={() =>
-                                router.push({ pathname: '/destination/[id]', params: { id: item.id } })
-                            }
-                            style={styles.row}
-                        >
-                            <Text style={styles.detail}>{t('trip.viewDetail')}</Text>
-                            <Ionicons name="chevron-forward" size={14} color={HOME.title} />
-                        </Pressable>
-                    </View>
-                </View>
+              <Ionicons name={VEHICLE_ICON[v.id]} size={22} color={on ? '#FFFFFF' : HOME.primary} />
+              <Text style={[styles.vehicleName, on && styles.vehicleTextOn]} numberOfLines={1}>
+                {t(VEHICLE_LABEL[v.id])}
+              </Text>
+              <Text style={[styles.vehicleDesc, on && styles.vehicleTextOn]} numberOfLines={2}>
+                {t(VEHICLE_DESC[v.id])}
+              </Text>
+              <Text style={[styles.vehiclePrice, on && styles.vehicleTextOn]}>{price}</Text>
             </Pressable>
-        );
-    };
+          );
+        })}
+      </View>
+      <Text style={styles.vehicleNote}>
+        {count > 1 ? `${t('vehicle.count', { n: count, travelers })} · ` : ''}
+        {t('vehicle.note')}
+      </Text>
+    </View>
+  );
+}
 
-    return (
-        <View style={styles.root}>
-            <StatusBar style="dark" />
+/** Langkah 1 dari 3: pilih penginapan (dan kendaraan). Berkas ini menggantikan layar rekomendasi lama. */
+export default function TripStayScreen() {
+  const router = useRouter();
+  const { t } = useLanguage();
+  const draft = useTripDraft();
+  const { data, loading, error, reload } = useRemote(fetchDestinations);
 
-            <View style={[styles.top, { paddingTop: insets.top + 12 }]}>
-                <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={t('common.back')}
-                    hitSlop={10}
-                    onPress={() => router.back()}
-                >
-                    <Ionicons name="chevron-back" size={26} color={HOME.title} />
-                </Pressable>
-                <View style={{ flex: 1 }}>
-                    <Text style={styles.title} numberOfLines={1}>
-                        {t('trip.rec.title')}
-                    </Text>
-                    <Text style={styles.subtitle} numberOfLines={1}>
-                        {t('trip.rec.subtitle')}
-                    </Text>
-                </View>
-            </View>
+  // undefined = ikuti pilihan otomatis, null = pengguna memilih tanpa penginapan
+  const [picked, setPicked] = useState<string | null | undefined>(undefined);
+  const [vehicleId, setVehicleId] = useState<string>(draft.vehicleId ?? DEFAULT_VEHICLE);
 
-            <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                style={styles.kindScroll}
-                contentContainerStyle={styles.kinds}
-            >
-                {KINDS.map((k) => {
-                    const on = kind === k;
-                    return (
-                        <Pressable
-                            key={k}
-                            accessibilityRole="button"
-                            accessibilityState={{ selected: on }}
-                            onPress={() => setKind(k)}
-                            style={[styles.kind, on && styles.kindOn]}
-                        >
-                            <Text style={[styles.kindText, on && styles.kindTextOn]}>{t(KIND_KEYS[k])}</Text>
-                        </Pressable>
-                    );
-                })}
-            </ScrollView>
+  const list = useMemo(() => (data ? stayCandidates(data, draft) : null), [data, draft]);
+  const auto = list ? preselectStay(list, draft) : null;
+  const stayId = picked === undefined ? auto : picked;
 
-            {!data && loading ? (
-                <ActivityIndicator color={HOME.primary} style={styles.loader} />
-            ) : !data ? (
-                <View style={styles.state}>
-                    <Text style={styles.errorText}>
-                        {__DEV__ && error ? `${t('common.loadError')} (${error})` : t('common.loadError')}
-                    </Text>
-                    <Pressable onPress={reload} accessibilityRole="button" hitSlop={8}>
-                        <Text style={styles.link}>{t('common.retry')}</Text>
-                    </Pressable>
-                </View>
-            ) : (
-                <FlatList
-                    data={shown}
-                    keyExtractor={(item) => item.id}
-                    renderItem={renderItem}
-                    extraData={selectedIds}
-                    showsVerticalScrollIndicator={false}
-                    ItemSeparatorComponent={() => <View style={styles.separator} />}
-                    ListEmptyComponent={<Text style={styles.empty}>{t('trip.rec.empty')}</Text>}
-                    contentContainerStyle={{
-                        paddingHorizontal: SIDE,
-                        paddingTop: 6,
-                        paddingBottom: insets.bottom + 100,
-                    }}
-                />
-            )}
+  const go = (id: string | null) => {
+    // pilihan langkah berikutnya dihitung ulang dari penginapan ini
+    setTripDraft({ stayId: id, vehicleId, destinationIds: [] });
+    router.push('/trip-destinations' as Href);
+  };
 
-            <View style={[styles.footer, { paddingBottom: insets.bottom + 16 }]}>
-                <Pressable
-                    accessibilityRole="button"
-                    disabled={visitCount === 0}
-                    onPress={generate}
-                    style={({ pressed }) => [
-                        styles.generate,
-                        visitCount === 0 && styles.generateOff,
-                        pressed && styles.pressed,
-                    ]}
-                >
-                    <Text style={styles.generateText}>{t('trip.generate')}</Text>
-                </Pressable>
-            </View>
-        </View>
-    );
+  return (
+    <PickScreen
+      step={1}
+      totalSteps={3}
+      title={t('trip.stay.title')}
+      subtitle={t('trip.stay.subtitle')}
+      items={list}
+      loading={loading}
+      error={error}
+      onRetry={reload}
+      selectedIds={stayId ? [stayId] : []}
+      onToggle={(id) => setPicked(stayId === id ? null : id)}
+      header={<VehicleChooser value={vehicleId} onChange={setVehicleId} travelers={draft.travelers} />}
+      emptyText={t('trip.rec.empty')}
+      nextLabel={t('trip.next')}
+      onNext={() => go(stayId)}
+      skipLabel={t('trip.skip.stay')}
+      onSkip={stayId ? () => go(null) : undefined}
+    />
+  );
 }
 
 const styles = StyleSheet.create({
-    root: {
-        flex: 1,
-        backgroundColor: HOME.bg,
-    },
-    top: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 6,
-        paddingHorizontal: SIDE,
-        paddingBottom: 12,
-    },
-    title: {
-        color: HOME.title,
-        fontSize: 22,
-        fontWeight: '800',
-    },
-    subtitle: {
-        color: HOME.body,
-        fontSize: 13,
-    },
-    kindScroll: {
-        flexGrow: 0,
-    },
-    kinds: {
-        gap: 8,
-        paddingHorizontal: SIDE,
-        paddingBottom: 10,
-    },
-    kind: {
-        paddingHorizontal: 18,
-        height: 36,
-        borderRadius: 999,
-        borderWidth: 1,
-        borderColor: HOME.border,
-        backgroundColor: HOME.card,
-        alignItems: 'center',
-        justifyContent: 'center',
-    },
-    kindOn: {
-        backgroundColor: HOME.primary,
-        borderColor: HOME.primary,
-    },
-    kindText: {
-        color: HOME.body,
-        fontSize: 13,
-        fontWeight: '600',
-    },
-    kindTextOn: {
-        color: '#FFFFFF',
-    },
-    card: {
-        flexDirection: 'row',
-        gap: 12,
-        padding: 10,
-        borderRadius: 20,
-        borderWidth: 1.5,
-        borderColor: HOME.border,
-        backgroundColor: HOME.card,
-    },
-    cardOn: {
-        borderColor: HOME.primary,
-    },
-    body: {
-        flex: 1,
-        gap: 4,
-    },
-    titleRow: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 8,
-    },
-    name: {
-        flex: 1,
-        color: HOME.title,
-        fontSize: 15,
-        fontWeight: '800',
-    },
-    box: {
-        width: 20,
-        height: 20,
-        borderRadius: 5,
-        borderWidth: 1.5,
-        borderColor: HOME.primary,
-        alignItems: 'center',
-        justifyContent: 'center',
-    },
-    boxOn: {
-        backgroundColor: HOME.primary,
-    },
-    row: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 3,
-    },
-    area: {
-        flexShrink: 1,
-        color: HOME.body,
-        fontSize: 11,
-    },
-    pill: {
-        alignSelf: 'flex-start',
-        paddingHorizontal: 10,
-        height: 20,
-        borderRadius: 10,
-        borderWidth: 1,
-        borderColor: HOME.border,
-        justifyContent: 'center',
-    },
-    pillText: {
-        color: HOME.body,
-        fontSize: 10,
-    },
-    bottomRow: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        marginTop: 2,
-    },
-    rating: {
-        color: HOME.body,
-        fontSize: 11,
-    },
-    price: {
-        color: HOME.muted,
-        fontSize: 11,
-    },
-    detail: {
-        color: HOME.title,
-        fontSize: 12,
-        fontWeight: '600',
-    },
-    separator: {
-        height: 12,
-    },
-    loader: {
-        marginTop: 60,
-    },
-    state: {
-        alignItems: 'center',
-        gap: 10,
-        paddingTop: 60,
-        paddingHorizontal: 30,
-    },
-    errorText: {
-        color: HOME.error,
-        fontSize: 13,
-        textAlign: 'center',
-    },
-    link: {
-        color: HOME.primary,
-        fontSize: 14,
-        fontWeight: '700',
-    },
-    empty: {
-        paddingTop: 40,
-        color: HOME.muted,
-        fontSize: 13,
-        textAlign: 'center',
-    },
-    footer: {
-        position: 'absolute',
-        left: 0,
-        right: 0,
-        bottom: 0,
-        paddingHorizontal: SIDE,
-        paddingTop: 10,
-    },
-    generate: {
-        height: 54,
-        borderRadius: 27,
-        backgroundColor: HOME.dark,
-        alignItems: 'center',
-        justifyContent: 'center',
-    },
-    generateOff: {
-        opacity: 0.5,
-    },
-    pressed: {
-        opacity: 0.85,
-    },
-    generateText: {
-        color: '#FFFFFF',
-        fontSize: 17,
-        fontWeight: '800',
-    },
+  vehicleBox: { gap: 8, paddingBottom: 14 },
+  vehicleTitle: { color: HOME.title, fontSize: 14, fontWeight: '800' },
+  vehicleRow: { flexDirection: 'row', gap: 8 },
+  vehicle: {
+    flex: 1,
+    gap: 3,
+    padding: 10,
+    borderRadius: 16,
+    borderWidth: 1.5,
+    borderColor: HOME.border,
+    backgroundColor: HOME.card,
+  },
+  vehicleOn: { backgroundColor: HOME.primary, borderColor: HOME.primary },
+  vehicleName: { color: HOME.title, fontSize: 13, fontWeight: '800' },
+  vehicleDesc: { color: HOME.body, fontSize: 10 },
+  vehiclePrice: { color: HOME.title, fontSize: 11, fontWeight: '700' },
+  vehicleTextOn: { color: '#FFFFFF' },
+  vehicleNote: { color: HOME.muted, fontSize: 11 },
 });

@@ -15,7 +15,6 @@ const FALLBACK: Record<Kind, { icon: IconName; color: string }> = {
 type Props = {
     uri?: string;
     kind: Kind;
-    /** wajib angka: Image tanpa ukuran eksplisit akan tampil zoom */
     width: number;
     height: number;
     radius?: number;

@@ -8,11 +8,6 @@ type IconName = ComponentProps<typeof MaterialCommunityIcons>['name'];
 
 export type AvatarPreset = {
     id: string;
-    /**
-     * Foto bawaan (opsional). Letakkan file di assets/images/avatars/ lalu isi, contoh:
-     *   image: require('@/assets/images/avatars/penari.png'),
-     * Tanpa foto, avatar memakai ikon di atas warna latar.
-     */
     image?: ImageSourcePropType;
 };
 

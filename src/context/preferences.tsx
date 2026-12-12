@@ -1,24 +1,11 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import {
-    createContext,
-    useCallback,
-    useContext,
-    useEffect,
-    useMemo,
-    useState,
-    type ReactNode,
-} from 'react';
+import { createContext, useCallback, useContext, useMemo, useSyncExternalStore, type ReactNode } from 'react';
 
 import { useAuth } from '@/context/auth';
 import { MIN_CATEGORIES, findCategory } from '@/lib/preference-categories';
-
-const STORAGE_KEY = 'preferences_v1';
-
-/** { "email@contoh.com": ["beach", "nature", ...] }: tiap akun punya preferensinya sendiri. */
-type Store = Record<string, string[]>;
+import { getPrefsSnapshot, savePrefsRemote, setPrefsLocal, subscribePrefs } from '@/lib/user-data';
 
 type PreferencesContextValue = {
-    /** false selama data tersimpan masih dibaca */
+    /** selalu true: cache preferensi dimuat oleh AuthProvider sebelum aplikasi siap */
     loaded: boolean;
     /** true jika akun yang sedang aktif sudah memilih preferensi */
     done: boolean;
@@ -29,57 +16,34 @@ type PreferencesContextValue = {
 
 const PreferencesContext = createContext<PreferencesContextValue | null>(null);
 
-/** Harus berada di dalam AuthProvider (membutuhkan akun yang aktif). */
+/**
+ * Harus berada di dalam AuthProvider (membutuhkan akun yang aktif).
+ * Preferensi dimuat dari server saat login (lihat bootstrapUserData di lib/user-data.ts).
+ */
 export function PreferencesProvider({ children }: { children: ReactNode }) {
     const { account } = useAuth();
-    const email = account?.email?.trim().toLowerCase() ?? null;
-
-    const [store, setStore] = useState<Store>({});
-    const [loaded, setLoaded] = useState(false);
-
-    useEffect(() => {
-        let active = true;
-
-        AsyncStorage.getItem(STORAGE_KEY)
-            .then((raw) => {
-                if (!active || !raw) return;
-                const parsed: unknown = JSON.parse(raw);
-                if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-                    setStore(parsed as Store);
-                }
-            })
-            .catch(() => {
-                // gagal membaca: anggap belum ada preferensi
-            })
-            .finally(() => {
-                if (active) setLoaded(true);
-            });
-
-        return () => {
-            active = false;
-        };
-    }, []);
+    const userId = account?.id ?? null;
+    const all = useSyncExternalStore(subscribePrefs, getPrefsSnapshot, getPrefsSnapshot);
 
     const categories = useMemo(() => {
-        const saved = email ? store[email] : undefined;
+        const saved = userId ? all[userId] : undefined;
         return Array.isArray(saved) ? saved.filter((id) => findCategory(id)) : [];
-    }, [email, store]);
+    }, [userId, all]);
 
     const save = useCallback(
         (ids: string[]) => {
-            if (!email) return;
-            const next: Store = { ...store, [email]: ids };
-            setStore(next);
-            AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(next)).catch(() => {
-                // tidak fatal: pilihan hanya tidak diingat
+            if (!userId) return;
+            setPrefsLocal(userId, ids);
+            savePrefsRemote(ids).catch(() => {
+                // offline: tersimpan di perangkat; akan terkirim lagi saat pengguna menyimpan berikutnya
             });
         },
-        [email, store],
+        [userId],
     );
 
     const value = useMemo(
-        () => ({ loaded, done: categories.length >= MIN_CATEGORIES, categories, save }),
-        [loaded, categories, save],
+        () => ({ loaded: true, done: categories.length >= MIN_CATEGORIES, categories, save }),
+        [categories, save],
     );
 
     return <PreferencesContext.Provider value={value}>{children}</PreferencesContext.Provider>;

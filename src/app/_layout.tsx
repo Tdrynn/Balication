@@ -55,6 +55,7 @@ function RootNavigator() {
             <Stack.Screen name="recommendations" />
             <Stack.Screen name="trip-preferences" />
             <Stack.Screen name="trip-recommendations" />
+            <Stack.Screen name="popular" />
           </Stack.Protected>
         </Stack>
       )}
