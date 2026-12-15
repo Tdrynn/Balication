@@ -1,16 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useState } from 'react';
-import {
-    ActivityIndicator,
-    Modal,
-    Pressable,
-    ScrollView,
-    StyleSheet,
-    Text,
-    View,
-} from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { ProfileDialog } from '@/components/profile/profile-dialog';
 import { useLanguage } from '@/context/language';
 import type { LocateResult } from '@/hooks/use-regency';
 import { REGENCIES } from '@/lib/regencies';
@@ -34,157 +26,175 @@ const MESSAGE_KEYS: Record<Exclude<LocateResult, 'ok'>, TranslationKey> = {
     error: 'picker.error',
 };
 
+const AUTO = '__auto__';
+
 export function RegencyPicker({ visible, selectedId, auto, onSelect, onLocate, onClose }: Props) {
-    const insets = useSafeAreaInsets();
     const { t } = useLanguage();
+    const [draft, setDraft] = useState<string | null>(null);
     const [busy, setBusy] = useState(false);
     const [messageKey, setMessageKey] = useState<TranslationKey | null>(null);
 
+    const selected = draft ?? (auto ? AUTO : selectedId);
+
     const close = () => {
+        setDraft(null);
         setMessageKey(null);
         onClose();
     };
 
-    const handleLocate = async () => {
-        setBusy(true);
+    const pick = (value: string) => {
+        setDraft(value);
         setMessageKey(null);
-        const result = await onLocate();
-        setBusy(false);
+    };
 
-        if (result === 'ok') {
+    const handleSave = async () => {
+        if (busy) return;
+
+        if (draft === null) {
             close();
-        } else {
-            setMessageKey(MESSAGE_KEYS[result]);
+            return;
         }
+
+        if (draft === AUTO) {
+            setBusy(true);
+            setMessageKey(null);
+            const result = await onLocate();
+            setBusy(false);
+
+            if (result === 'ok') {
+                close();
+            } else {
+                setMessageKey(MESSAGE_KEYS[result]);
+            }
+            return;
+        }
+
+        onSelect(draft);
+        close();
     };
 
     return (
-        <Modal
+        <ProfileDialog
             visible={visible}
-            transparent
-            animationType="slide"
-            statusBarTranslucent
-            onRequestClose={close}
+            onClose={close}
+            icon="location"
+            title={t('picker.title')}
+            confirmLabel={t('common.save')}
+            onConfirm={handleSave}
         >
-            <View style={styles.overlay}>
-                {/* Ketuk area gelap untuk menutup */}
-                <Pressable
-                    accessibilityLabel={t('common.close')}
-                    style={StyleSheet.absoluteFill}
-                    onPress={close}
-                />
-
-                <View style={[styles.sheet, { paddingBottom: insets.bottom + 16 }]}>
-                    <View style={styles.handle} />
-                    <Text style={styles.title}>{t('picker.title')}</Text>
-
-                    <ScrollView showsVerticalScrollIndicator={false}>
-                        {/* Ikuti lokasi pengguna */}
-                        <Pressable
-                            accessibilityRole="button"
-                            accessibilityState={{ selected: auto, busy }}
-                            disabled={busy}
-                            onPress={handleLocate}
-                            style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
-                        >
-                            <View style={styles.locateLabel}>
-                                <Ionicons name="navigate" size={18} color={HOME.primary} />
-                                <Text style={[styles.rowText, auto && styles.rowTextSelected]}>
-                                    {t('picker.useMyLocation')}
-                                </Text>
+            <View style={styles.wrap}>
+                <ScrollView
+                    style={styles.scroll}
+                    contentContainerStyle={styles.list}
+                    showsVerticalScrollIndicator={false}
+                    nestedScrollEnabled
+                >
+                    <Pressable
+                        accessibilityRole="radio"
+                        accessibilityState={{ selected: selected === AUTO, busy }}
+                        disabled={busy}
+                        onPress={() => pick(AUTO)}
+                        style={[styles.row, selected === AUTO && styles.rowOn]}
+                    >
+                        <View style={styles.rowLabel}>
+                            <Ionicons name="navigate" size={18} color={HOME.primary} />
+                            <Text style={[styles.rowText, selected === AUTO && styles.rowTextOn]}>
+                                {t('picker.useMyLocation')}
+                            </Text>
+                        </View>
+                        {busy ? (
+                            <ActivityIndicator color={HOME.primary} />
+                        ) : (
+                            <View style={[styles.radio, selected === AUTO && styles.radioOn]}>
+                                {selected === AUTO ? (
+                                    <Ionicons name="checkmark" size={14} color="#FFFFFF" />
+                                ) : null}
                             </View>
-                            {busy ? (
-                                <ActivityIndicator color={HOME.primary} />
-                            ) : (
-                                auto && <Ionicons name="checkmark" size={20} color={HOME.primary} />
-                            )}
-                        </Pressable>
-                        {messageKey ? <Text style={styles.message}>{t(messageKey)}</Text> : null}
+                        )}
+                    </Pressable>
 
-                        {/* Pilih manual */}
-                        {REGENCIES.map((regency) => {
-                            const selected = !auto && regency.id === selectedId;
-                            return (
-                                <Pressable
-                                    key={regency.id}
-                                    accessibilityRole="button"
-                                    accessibilityState={{ selected }}
-                                    onPress={() => {
-                                        onSelect(regency.id);
-                                        close();
-                                    }}
-                                    style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
-                                >
-                                    <Text style={[styles.rowText, selected && styles.rowTextSelected]}>
-                                        {regencyLabel(regency, t)}
-                                    </Text>
-                                    {selected && <Ionicons name="checkmark" size={20} color={HOME.primary} />}
-                                </Pressable>
-                            );
-                        })}
-                    </ScrollView>
-                </View>
+                    {REGENCIES.map((regency) => {
+                        const on = selected === regency.id;
+                        return (
+                            <Pressable
+                                key={regency.id}
+                                accessibilityRole="radio"
+                                accessibilityState={{ selected: on }}
+                                disabled={busy}
+                                onPress={() => pick(regency.id)}
+                                style={[styles.row, on && styles.rowOn]}
+                            >
+                                <Text style={[styles.rowText, on && styles.rowTextOn]}>
+                                    {regencyLabel(regency, t)}
+                                </Text>
+                                <View style={[styles.radio, on && styles.radioOn]}>
+                                    {on ? <Ionicons name="checkmark" size={14} color="#FFFFFF" /> : null}
+                                </View>
+                            </Pressable>
+                        );
+                    })}
+                </ScrollView>
+
+                {messageKey ? <Text style={styles.message}>{t(messageKey)}</Text> : null}
             </View>
-        </Modal>
+        </ProfileDialog>
     );
 }
 
 const styles = StyleSheet.create({
-    overlay: {
-        flex: 1,
-        justifyContent: 'flex-end',
-        backgroundColor: 'rgba(0, 0, 0, 0.35)',
+    wrap: {
+        gap: 8,
     },
-    sheet: {
-        maxHeight: '80%',
-        backgroundColor: HOME.card,
-        borderTopLeftRadius: 28,
-        borderTopRightRadius: 28,
-        paddingHorizontal: 20,
-        paddingTop: 10,
+    scroll: {
+        maxHeight: 320,
     },
-    handle: {
-        alignSelf: 'center',
-        width: 40,
-        height: 4,
-        borderRadius: 2,
-        backgroundColor: HOME.border,
-        marginBottom: 14,
-    },
-    title: {
-        color: HOME.title,
-        fontSize: 18,
-        fontWeight: '800',
-        marginBottom: 6,
+    list: {
+        gap: 8,
     },
     row: {
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'space-between',
-        paddingVertical: 14,
-        borderBottomWidth: StyleSheet.hairlineWidth,
-        borderBottomColor: HOME.border,
+        height: 50,
+        paddingHorizontal: 16,
+        borderRadius: 999,
+        borderWidth: 1,
+        borderColor: HOME.border,
+        backgroundColor: '#FFFFFF',
     },
-    rowPressed: {
-        opacity: 0.6,
+    rowOn: {
+        borderColor: HOME.primary,
+        backgroundColor: '#EAF7F5',
     },
-    locateLabel: {
+    rowLabel: {
         flexDirection: 'row',
         alignItems: 'center',
         gap: 8,
     },
     rowText: {
         color: HOME.body,
-        fontSize: 16,
+        fontSize: 15,
     },
-    rowTextSelected: {
+    rowTextOn: {
         color: HOME.title,
         fontWeight: '800',
+    },
+    radio: {
+        width: 22,
+        height: 22,
+        borderRadius: 11,
+        borderWidth: 1.5,
+        borderColor: HOME.border,
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    radioOn: {
+        backgroundColor: HOME.primary,
+        borderColor: HOME.primary,
     },
     message: {
         color: HOME.error,
         fontSize: 13,
         lineHeight: 18,
-        paddingVertical: 8,
     },
 });

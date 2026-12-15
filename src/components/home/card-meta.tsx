@@ -12,7 +12,6 @@ type Props = {
     priceUnit: 'person' | 'night';
 };
 
-/** Rating (bintang) dan harga untuk kartu kecil di Home. Harga 0 tampil "Gratis". */
 export function CardMeta({ rating, price, priceUnit }: Props) {
     const { t } = useLanguage();
     const priceText =

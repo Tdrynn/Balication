@@ -15,7 +15,6 @@ type Props = {
     onClose: () => void;
 };
 
-/** Lembar pilihan dari bawah yang boleh memilih lebih dari satu (dipakai untuk wilayah tujuan). */
 export function MultiSheet({ visible, title, options, selectedIds, onToggle, onClose }: Props) {
     const insets = useSafeAreaInsets();
     const { t } = useLanguage();

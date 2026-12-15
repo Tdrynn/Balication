@@ -16,7 +16,6 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { HeroCarousel } from '@/components/home/hero-carousel';
 import { HOME, SIDE } from '@/components/home/home-theme';
 import { PopularDestinations } from '@/components/home/popular-destinations';
 import { ForYou } from '@/components/home/for-you';
@@ -26,6 +25,8 @@ import { useRegency } from '@/hooks/use-regency';
 import { useRemote } from '@/hooks/use-remote';
 import { fetchPopularDestinations, fetchWeather } from '@/lib/api';
 import { Avatar } from '@/components/profile/avatar';
+import { NewsCarousel } from '@/components/home/news-carousel';
+import { refreshNews } from '@/lib/news-api';
 
 type IconName = ComponentProps<typeof Ionicons>['name'];
 
@@ -60,6 +61,7 @@ export default function HomeScreen() {
     const onRefresh = () => {
         weather.reload();
         destinations.reload();
+        refreshNews();
     };
 
     return (
@@ -82,18 +84,21 @@ export default function HomeScreen() {
                     { paddingTop: insets.top + 12, paddingBottom: 130 },
                 ]}
             >
-                {/* Header logo, brand, dan profile */}
                 <View style={styles.header}>
                     <Image source={LOGO} resizeMode="contain" style={styles.logo} />
                     <View style={styles.brandWrap}>
                         <BrandName scale={0.6} />
                     </View>
-                    <View style={styles.avatar}>
-                        <Avatar avatarId={account?.avatar} size={38} />
-                    </View>
+                    <Pressable
+                        accessibilityRole="button"
+                        onPress={() => router.push('/tabs/profile')}
+                    >
+                        <View style={styles.avatar}>
+                            <Avatar avatarId={account?.avatar} size={38} />
+                        </View>
+                    </Pressable>
                 </View>
 
-                {/* Kotak pencarian */}
                 <Pressable
                     accessibilityRole="search"
                     accessibilityLabel={t('home.search.a11y')}
@@ -106,10 +111,8 @@ export default function HomeScreen() {
                     </Text>
                 </Pressable>
 
-                {/* Carousel gambar */}
-                <HeroCarousel />
+                <NewsCarousel/>
 
-                {/* Travel plan */}
                 <View style={styles.plan}>
                     <Text style={styles.planTitle}>{t('home.plan.title')}</Text>
                     <Text style={styles.planSub}>
@@ -126,7 +129,6 @@ export default function HomeScreen() {
                     </Pressable>
                 </View>
 
-                {/* Kategori */}
                 <View style={styles.categories}>
                     {CATEGORIES.map((item) => (
                         <Pressable
@@ -143,7 +145,6 @@ export default function HomeScreen() {
                     ))}
                 </View>
 
-                {/* Cuaca */}
                 <WeatherCard
                     weather={weather}
                     regency={regency}
@@ -152,10 +153,8 @@ export default function HomeScreen() {
                     onLocate={locate}
                 />
 
-                {/* Rekomendasi berdasarkan preferensi pengguna */}
                 <ForYou />
 
-                {/* Rekomendasi wisata populer */}
                 <PopularDestinations destinations={destinations} />
 
             </ScrollView>

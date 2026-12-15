@@ -83,7 +83,6 @@ function Tile({ category, size, selected, onPress }: TileProps) {
                     </>
                 )}
 
-                {/* Penggelap agar label terbaca; sedikit lebih pekat saat dipilih */}
                 <View
                     pointerEvents="none"
                     style={[
@@ -109,11 +108,9 @@ function Tile({ category, size, selected, onPress }: TileProps) {
 }
 
 type Props = {
-    /** pilihan awal (kosong untuk pertama kali, berisi saat mengubah) */
     initial: string[];
     submitLabel: string;
     onSubmit: (ids: string[]) => void;
-    /** jika ada, tombol kembali ditampilkan (mode ubah preferensi) */
     onCancel?: () => void;
 };
 
@@ -169,7 +166,6 @@ export function PreferencePicker({ initial, submitLabel, onSubmit, onCancel }: P
                 showsVerticalScrollIndicator={false}
                 contentContainerStyle={{ paddingTop: insets.top + 12, paddingBottom: bottomSpace + 130 }}
             >
-                {/* Header */}
                 <View style={styles.header}>
                     {onCancel ? (
                         <Pressable
@@ -189,7 +185,6 @@ export function PreferencePicker({ initial, submitLabel, onSubmit, onCancel }: P
                 <Text style={styles.title}>{t('pref.title')}</Text>
                 <Text style={styles.subtitle}>{t('pref.subtitle', { min: MIN_CATEGORIES })}</Text>
 
-                {/* Pilih semua */}
                 <Pressable
                     accessibilityRole="checkbox"
                     accessibilityState={{ checked: allSelected }}
@@ -204,7 +199,6 @@ export function PreferencePicker({ initial, submitLabel, onSubmit, onCancel }: P
                     </View>
                 </Pressable>
 
-                {/* Kartu kategori */}
                 <View style={styles.grid}>
                     {PREFERENCE_CATEGORIES.map((category) => (
                         <Tile
@@ -218,7 +212,6 @@ export function PreferencePicker({ initial, submitLabel, onSubmit, onCancel }: P
                 </View>
             </ScrollView>
 
-            {/* Tombol bawah dengan latar memudar */}
             <View pointerEvents="box-none" style={[styles.bottom, { paddingBottom: bottomSpace }]}>
                 <Svg style={StyleSheet.absoluteFill} pointerEvents="none">
                     <Defs>

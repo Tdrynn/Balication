@@ -20,18 +20,14 @@ type Props = {
     totalSteps: number;
     title: string;
     subtitle: string;
-    /** null = belum dimuat */
     items: Destination[] | null;
     loading: boolean;
     error: string | null;
     onRetry: () => void;
     selectedIds: string[];
     onToggle: (id: string) => void;
-    /** teks jarak di bawah kategori, contoh "25 mnt dari penginapan" */
     distanceText?: (d: Destination) => string | null;
-    /** tampilkan pilihan urutan (rating / terdekat) */
     sort?: { mode: SortMode; onChange: (m: SortMode) => void; nearLabel: string };
-    /** isi tambahan di atas daftar (mis. pilihan kendaraan) */
     header?: ReactNode;
     emptyText: string;
     nextLabel: string;
@@ -41,7 +37,6 @@ type Props = {
     onSkip?: () => void;
 };
 
-/** Kerangka satu langkah (penginapan / destinasi / tempat makan): daftar kartu dengan kotak centang + tombol lanjut. */
 export function PickScreen(p: Props) {
     const insets = useSafeAreaInsets();
     const router = useRouter();

@@ -1,5 +1,6 @@
+import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { HOME } from '@/components/home/home-theme';
 import { ProfileDialog } from '@/components/profile/profile-dialog';
@@ -15,9 +16,9 @@ type Props = {
 
 const MAX_NAME = 40;
 
-/** Dialog informasi akun: nama bisa diubah, email hanya ditampilkan. */
 export function AccountDialog({ visible, onClose, name, email, onSave }: Props) {
     const { t } = useLanguage();
+    const router = useRouter();
     const [draft, setDraft] = useState<string | null>(null);
     const value = draft ?? name;
     const trimmed = value.trim();
@@ -25,6 +26,12 @@ export function AccountDialog({ visible, onClose, name, email, onSave }: Props) 
     const close = () => {
         setDraft(null);
         onClose();
+    };
+
+    const changeEmail = () => {
+        if (trimmed.length > 0 && trimmed !== name) onSave(trimmed);
+        close();
+        router.push('/change-email');
     };
 
     return (
@@ -64,6 +71,14 @@ export function AccountDialog({ visible, onClose, name, email, onSave }: Props) 
                     <Text style={styles.readonlyText} numberOfLines={1}>
                         {email || '-'}
                     </Text>
+                    <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={t('profile.changeEmail')}
+                        hitSlop={8}
+                        onPress={changeEmail}
+                    >
+                        <Text style={styles.change}>{t('profile.changeEmail')}</Text>
+                    </Pressable>
                 </View>
             </View>
         </ProfileDialog>
@@ -91,12 +106,21 @@ const styles = StyleSheet.create({
         fontSize: 15,
     },
     readonly: {
-        justifyContent: 'center',
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: 10,
         backgroundColor: '#F1F6F5',
     },
     readonlyText: {
+        flex: 1,
         color: HOME.muted,
         fontSize: 15,
+    },
+    change: {
+        color: HOME.primary,
+        fontSize: 13,
+        fontWeight: '800',
     },
     error: {
         color: HOME.error,

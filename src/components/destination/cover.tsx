@@ -20,7 +20,6 @@ type Props = {
     radius?: number;
 };
 
-/** Gambar destinasi; jika URL kosong atau gagal dimuat, tampil blok warna dengan ikon. */
 export function Cover({ uri, kind, width, height, radius = 0 }: Props) {
     const [failed, setFailed] = useState(false);
     const box = { width, height, borderRadius: radius };

@@ -79,14 +79,12 @@ function VehicleChooser({
   );
 }
 
-/** Langkah 1 dari 3: pilih penginapan (dan kendaraan). Berkas ini menggantikan layar rekomendasi lama. */
 export default function TripStayScreen() {
   const router = useRouter();
   const { t } = useLanguage();
   const draft = useTripDraft();
   const { data, loading, error, reload } = useRemote(fetchDestinations);
 
-  // undefined = ikuti pilihan otomatis, null = pengguna memilih tanpa penginapan
   const [picked, setPicked] = useState<string | null | undefined>(undefined);
   const [vehicleId, setVehicleId] = useState<string>(draft.vehicleId ?? DEFAULT_VEHICLE);
 
@@ -95,7 +93,6 @@ export default function TripStayScreen() {
   const stayId = picked === undefined ? auto : picked;
 
   const go = (id: string | null) => {
-    // pilihan langkah berikutnya dihitung ulang dari penginapan ini
     setTripDraft({ stayId: id, vehicleId, destinationIds: [] });
     router.push('/trip-destinations' as Href);
   };

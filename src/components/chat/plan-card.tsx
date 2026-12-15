@@ -7,7 +7,7 @@ import { HOME, SIDE } from '@/components/home/home-theme';
 import { useLanguage } from '@/context/language';
 import type { ChatPlan } from '@/lib/chat-api';
 import { fetchDestinations } from '@/lib/destinations';
-import { buildItinerary, saveItinerary, useItinerary } from '@/lib/itinerary';
+import { MAX_BUDGET, buildItinerary, saveItinerary, useItinerary } from '@/lib/itinerary';
 
 const COPY = {
     id: {
@@ -28,10 +28,6 @@ const COPY = {
     },
 };
 
-/**
- * Kartu di bawah jawaban AI. AI hanya MEMILIH tempat dan jumlah hari; urutan, jam, waktu tempuh, dan biaya
- * disusun oleh perencana aplikasi (buildItinerary), jadi tetap masuk akal secara jarak.
- */
 export function PlanCard({ plan }: { plan: ChatPlan }) {
     const router = useRouter();
     const { language } = useLanguage();
@@ -56,7 +52,7 @@ export function PlanCard({ plan }: { plan: ChatPlan }) {
             const result = buildItinerary(chosen, {
                 categories: [],
                 regencyIds: [],
-                budgetId: 'b4',
+                budget: MAX_BUDGET,
                 days: plan.days,
                 travelers: plan.travelers ?? 2,
                 selectedIds: chosen.map((d) => d.id),

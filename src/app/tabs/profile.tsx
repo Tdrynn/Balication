@@ -20,7 +20,6 @@ import { AccountDialog } from '@/components/profile/account-dialog';
 import { Avatar } from '@/components/profile/avatar';
 import { AvatarDialog } from '@/components/profile/avatar-dialog';
 import { LanguageDialog } from '@/components/profile/language-dialog';
-import { ResetChatDialog } from '@/components/profile/reset-chat';
 import { useAuth } from '@/context/auth';
 import { useLanguage } from '@/context/language';
 import { LANGUAGES } from '@/lib/translations';
@@ -96,10 +95,10 @@ export default function ProfileScreen() {
       icon: 'language',
     },
     {
-      key: 'reset-chat',
-      title: t('profile.resetChat'),
-      subtitle: t('profile.resetChat.sub'),
-      icon: 'chatbubble-ellipses',
+      key: 'reset-password',
+      title: t('profile.reset.title'),
+      subtitle: t('profile.reset.subtitle'),
+      icon: 'key',
       danger: true,
     },
     {
@@ -130,8 +129,8 @@ export default function ProfileScreen() {
       setLanguageOpen(true);
       return;
     }
-    if (key === 'reset-chat') {
-      setConfirmReset(true);
+    if (key === 'reset-password') {
+      router.push('/change-password')
       return;
     }
     if (key === 'account') {
@@ -149,7 +148,6 @@ export default function ProfileScreen() {
     <View style={styles.root}>
       <StatusBar style="dark" />
 
-      {/* Ornamen latar, tidak bisa disentuh */}
       <Image
         source={ORNAMENT}
         resizeMode="cover"
@@ -165,7 +163,6 @@ export default function ProfileScreen() {
           paddingBottom: 130,
         }}
       >
-        {/* Header */}
         <View style={styles.header}>
           <Text style={styles.headerTitle}>{t('profile.title')}</Text>
         </View>
@@ -202,7 +199,6 @@ export default function ProfileScreen() {
         </View>
       </ScrollView>
 
-      {/* Konfirmasi keluar */}
       <Modal
         visible={confirmOpen}
         transparent
@@ -249,9 +245,7 @@ export default function ProfileScreen() {
         </View>
       </Modal>
 
-      {/* Dialog: bahasa, informasi akun, foto profil */}
       <LanguageDialog visible={languageOpen} onClose={() => setLanguageOpen(false)} />
-      <ResetChatDialog visible={confirmReset} onClose={() => setConfirmReset(false)} />
       <AccountDialog
         visible={accountOpen}
         onClose={() => setAccountOpen(false)}

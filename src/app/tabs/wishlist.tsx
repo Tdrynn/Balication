@@ -47,7 +47,6 @@ const KIND_KEYS: Record<KindFilter, TranslationKey> = {
   Accommodation: 'kind.accommodation',
 };
 
-// Tinggi navbar mengambang (jarak 16 + tinggi 70) ditambah ruang napas. Samakan dengan halaman lain.
 const NAV_SPACE = 110;
 
 function FilterPill({
@@ -89,20 +88,17 @@ export default function WishlistScreen() {
   const [priceId, setPriceId] = useState(ANY);
   const [ratingId, setRatingId] = useState(ANY);
   const [sheet, setSheet] = useState<SheetName>(null);
-  // Panel filter disembunyikan dulu supaya layar tidak ramai
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [undo, setUndo] = useState<{ id: string; name: string } | null>(null);
 
   const destinations = useRemote(fetchDestinations);
 
-  // Pesan "dihapus" hilang sendiri setelah 4 detik
   useEffect(() => {
     if (!undo) return;
     const timer = setTimeout(() => setUndo(null), 4000);
     return () => clearTimeout(timer);
   }, [undo]);
 
-  // Destinasi yang disimpan, yang terbaru di atas
   const byId = new Map((destinations.data ?? []).map((d) => [d.id, d]));
   const saved = [...wishlist.ids]
     .reverse()
@@ -110,7 +106,6 @@ export default function WishlistScreen() {
     .filter((d): d is Destination => d !== undefined);
   const hasSaved = saved.length > 0;
 
-  // Pilihan filter (teks diterjemahkan saat dibuat)
   const categoryLabels = categoryLabelMap(saved, language);
   const categoryOptions: Option[] = [
     { id: ANY, label: t('filter.anyCategory') },
@@ -128,7 +123,6 @@ export default function WishlistScreen() {
   const labelOf = (options: Option[], id: string, fallback: string) =>
     id === ANY ? fallback : (options.find((o) => o.id === id)?.label ?? fallback);
 
-  // Saring
   const price = PRICE_OPTIONS.find((o) => o.id === priceId) ?? PRICE_OPTIONS[0];
   const minRating = RATING_OPTIONS.find((o) => o.id === ratingId)?.min ?? 0;
 
@@ -196,7 +190,6 @@ export default function WishlistScreen() {
 
   const open = (id: string) => router.push({ pathname: '/destination/[id]', params: { id } });
 
-  // Ketuk hati di sini = hapus dari wishlist, dengan kesempatan membatalkan
   const remove = (destination: Destination) => {
     wishlist.toggle(destination.id);
     setUndo({ id: destination.id, name: destination.name });
@@ -217,7 +210,6 @@ export default function WishlistScreen() {
 
   const filters = hasSaved ? (
     <View style={styles.filters}>
-      {/* Tombol Filter + jumlah hasil; reset muncul bila ada filter aktif */}
       <FilterToggle
         open={filtersOpen}
         onToggle={toggleFilters}
@@ -240,7 +232,6 @@ export default function WishlistScreen() {
 
       {filtersOpen ? (
         <>
-          {/* Jenis */}
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
@@ -264,7 +255,6 @@ export default function WishlistScreen() {
             })}
           </ScrollView>
 
-          {/* Filter */}
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
@@ -371,7 +361,6 @@ export default function WishlistScreen() {
         />
       )}
 
-      {/* Pesan "dihapus" + urungkan, di atas navbar */}
       {undo ? (
         <View style={[styles.snackbar, { bottom: insets.bottom + 98 }]}>
           <Text style={styles.snackText} numberOfLines={1}>

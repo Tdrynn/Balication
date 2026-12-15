@@ -2,23 +2,19 @@ import { useSyncExternalStore } from 'react';
 
 import { api } from '@/lib/http';
 
-/** Kartu destinasi yang bisa dilampirkan pada jawaban AI. */
 export type Place = {
     id: string;
     name: string;
-    area: string; // contoh: "Ubud, Gianyar"
+    area: string;
     rating?: number;
-    hours?: string; // contoh: "09.00-18.00"
-    price?: string; // contoh: "Est. IDR 260K-300K"
-    imageUrl?: string; // opsional; tanpa gambar, kartu memakai ikon pengganti
+    hours?: string;
+    price?: string;
+    imageUrl?: string;
 };
 
-/** Usulan itinerary dari AI. Urutan dan jam disusun aplikasi (lihat buildItinerary), bukan oleh AI. */
 export type ChatPlan = {
     days: number;
-    /** null = AI tidak tahu; aplikasi memakai 2 orang */
     travelers: number | null;
-    /** id destinasi (termasuk maksimal 1 penginapan) */
     placeIds: string[];
     places: Place[];
 };
@@ -29,16 +25,10 @@ export type AiReply = {
     plan?: ChatPlan;
 };
 
-/**
- * true  = jawaban TIRUAN (untuk mencoba tampilan tanpa backend).
- * false = memanggil backend Anda lewat askRemote().
- */
 const USE_MOCK = false;
 
-/** Path endpoint chat di backend Anda. Ubah sesuai API tim. */
 const CHAT_PATH = '/chat';
 
-/** Pertanyaan bawaan. Ditampilkan sebagai tombol cepat. */
 export const SUGGESTIONS: { label: string; icon: string }[] = [
     { label: 'Recommend me a trip', icon: 'sparkles-outline' },
     { label: 'Best place to visit', icon: 'location-outline' },
@@ -50,7 +40,6 @@ export const SUGGESTIONS: { label: string; icon: string }[] = [
     { label: 'Best time to visit Bali', icon: 'partly-sunny-outline' },
 ];
 
-/** Teks tampilan chatbot per bahasa. Pertanyaan bawaan dikirim apa adanya ke AI, jadi AI membalas dalam bahasa yang sama. */
 export type ChatCopy = {
     greeting: string;
     unreachable: string;
@@ -115,7 +104,6 @@ export const chatCopy = (language: string): ChatCopy => COPY[language === 'id' ?
 
 const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
-/** Jawaban tiruan berdasarkan kata kunci sederhana. */
 async function askMock(question: string): Promise<AiReply> {
     await wait(1100);
     const q = question.toLowerCase();
@@ -177,11 +165,9 @@ async function askMock(question: string): Promise<AiReply> {
 
 export type AskContext = {
     language: 'id' | 'en';
-    /** pesan sebelumnya (tanpa sapaan awal), terlama dulu */
     history?: { role: 'user' | 'assistant'; text: string }[];
 };
 
-/** POST /chat { message, language, history } -> { reply, places, plan }. Perlu login. */
 async function askRemote(question: string, ctx: AskContext, signal?: AbortSignal): Promise<AiReply> {
     const json = await api<{
         reply?: string;
@@ -190,7 +176,7 @@ async function askRemote(question: string, ctx: AskContext, signal?: AbortSignal
     }>(CHAT_PATH, {
         method: 'POST',
         body: { message: question, language: ctx.language, history: ctx.history ?? [] },
-        timeoutMs: 60_000, // model AI bisa lambat
+        timeoutMs: 60_000,
         signal,
     });
     return {
@@ -214,11 +200,6 @@ export function askAI(question: string, ctx: AskContext, signal?: AbortSignal): 
     return USE_MOCK ? askMock(question) : askRemote(question, ctx, signal);
 }
 
-// ---------------------------------------------------------------------------
-// Riwayat chat (disimpan di server) dan reset tampilan
-// ---------------------------------------------------------------------------
-
-/** Pesan dari server; bentuknya sama dengan ChatMessage di chat-parts + plan. */
 export type HistoryItem = {
     id: string;
     role: 'ai' | 'user';
@@ -240,7 +221,6 @@ type RawHistory = {
 
 const withImage = (p: RawPlace): Place => ({ ...p, imageUrl: p.imageUrl ?? undefined });
 
-/** GET /chat/history: pesan terakhir (terlama dulu) yang belum di-reset. Mode mock tidak punya riwayat. */
 export async function fetchChatHistory(language: 'id' | 'en', signal?: AbortSignal): Promise<HistoryItem[]> {
     if (USE_MOCK) return [];
     const json = await api<{ messages?: RawHistory[] }>(`/chat/history?language=${language}&limit=60`, { signal });
@@ -265,18 +245,12 @@ export async function fetchChatHistory(language: 'id' | 'en', signal?: AbortSign
 let resetVersion = 0;
 const resetListeners = new Set<() => void>();
 
-/**
- * Reset chat: menyembunyikan riwayat dari tampilan. Di server, pesan TIDAK dihapus (log admin tetap lengkap);
- * hanya penanda waktu "dibersihkan" yang disimpan. Layar chat yang sedang terbuka ikut dikosongkan lewat
- * useChatResetVersion().
- */
 export async function resetChat(): Promise<void> {
     if (!USE_MOCK) await api('/chat/reset', { method: 'POST' });
     resetVersion += 1;
     resetListeners.forEach((l) => l());
 }
 
-/** Naik setiap kali chat di-reset; layar chat memantaunya untuk kembali ke sapaan awal. */
 export function useChatResetVersion(): number {
     return useSyncExternalStore(
         (cb) => {

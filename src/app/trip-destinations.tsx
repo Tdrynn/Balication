@@ -14,14 +14,13 @@ import {
     type SortMode,
 } from '@/lib/trip-steps';
 
-/** Langkah 2 dari 3: pilih destinasi dan aktivitas. Daftar bisa diurutkan menurut jarak dari penginapan. */
 export default function TripDestinationsScreen() {
     const router = useRouter();
     const { t, language } = useLanguage();
     const draft = useTripDraft();
     const { data, loading, error, reload } = useRemote(fetchDestinations);
 
-    const [picked, setPicked] = useState<string[] | null>(null); // null = pilihan otomatis
+    const [picked, setPicked] = useState<string[] | null>(null);
     const [sort, setSort] = useState<SortMode>('rating');
 
     const stay = useMemo(

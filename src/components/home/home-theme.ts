@@ -10,5 +10,4 @@ export const HOME = {
     error: '#C0392B',
 };
 
-/** Jarak kiri-kanan halaman */
 export const SIDE = 20;

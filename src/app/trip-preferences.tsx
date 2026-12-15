@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useState } from 'react';
-import { TextInput, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { HOME, SIDE } from '@/components/home/home-theme';
@@ -12,9 +12,11 @@ import { useLanguage } from '@/context/language';
 import { usePreferences } from '@/context/preferences';
 import { errorHaptic } from '@/lib/feedback';
 import {
-    BUDGET_OPTIONS,
+    DEFAULT_BUDGET,
     DURATION_OPTIONS,
+    MIN_BUDGET,
     TRAVELER_OPTIONS,
+    parseBudget,
     setTripDraft,
     useTripDraft,
 } from '@/lib/itinerary';
@@ -33,7 +35,8 @@ export default function TripPreferencesScreen() {
         draft.categories.length > 0 ? draft.categories : saved.categories,
     );
     const [regencyIds, setRegencyIds] = useState<string[]>(draft.regencyIds);
-    const [budgetId, setBudgetId] = useState(draft.budgetId);
+    const [budget, setBudget] = useState(draft.budget);
+    const [budgetText, setBudgetText] = useState(draft.budget > 0 ? draft.budget.toLocaleString('id-ID') : '');
     const [days, setDays] = useState(draft.days);
     const [travelers, setTravelers] = useState(draft.travelers);
     const [sheet, setSheet] = useState<'location' | 'duration' | 'travelers' | null>(null);
@@ -42,7 +45,14 @@ export default function TripPreferencesScreen() {
     const toggle = <T,>(list: T[], item: T) =>
         list.includes(item) ? list.filter((x) => x !== item) : [...list, item];
 
-    const ready = categories.length > 0 && days > 0 && travelers > 0;
+    const budgetOk = budget >= MIN_BUDGET;
+    const ready = categories.length > 0 && budgetOk && days > 0 && travelers > 0;
+
+    const onBudgetChange = (text: string) => {
+        const n = parseBudget(text);
+        setBudget(n);
+        setBudgetText(n > 0 ? n.toLocaleString('id-ID') : '');
+    };
 
     const locationText =
         regencyIds.length === 0
@@ -66,7 +76,7 @@ export default function TripPreferencesScreen() {
             setShowError(true);
             return;
         }
-        setTripDraft({ categories, regencyIds, budgetId, days, travelers, selectedIds: [] });
+        setTripDraft({ categories, regencyIds, budget, days, travelers, selectedIds: [] });
         router.push('/trip-recommendations');
     };
 
@@ -95,7 +105,6 @@ export default function TripPreferencesScreen() {
                 </View>
                 <Text style={styles.subtitle}>{t('trip.subtitle')}</Text>
 
-                {/* Kategori */}
                 <Text style={styles.label}>{t('trip.categories')}</Text>
                 <View style={styles.chips}>
                     {PREFERENCE_CATEGORIES.map((c) => {
@@ -117,7 +126,6 @@ export default function TripPreferencesScreen() {
                     <Text style={styles.error}>{t('trip.error.categories')}</Text>
                 ) : null}
 
-                {/* Lokasi */}
                 <Text style={styles.label}>{t('trip.location')}</Text>
                 <Pressable
                     accessibilityRole="button"
@@ -133,27 +141,22 @@ export default function TripPreferencesScreen() {
                     <Ionicons name="chevron-down" size={20} color={HOME.body} />
                 </Pressable>
 
-                {/* Anggaran */}
                 <Text style={styles.label}>{t('trip.budget')}</Text>
-                <Text style={styles.label1}>{t('trip.budget.subtitle')}</Text>
-                <View style={styles.chips}>
-                    {BUDGET_OPTIONS.map((b) => {
-                        const on = budgetId === b.id;
-                        return (
-                            <Pressable
-                                key={b.id}
-                                accessibilityRole="button"
-                                accessibilityState={{ selected: on }}
-                                onPress={() => setBudgetId(b.id)}
-                                style={[styles.chip, on && styles.chipOn]}
-                            >
-                                <Text style={[styles.chipText, on && styles.chipTextOn]}>{t(b.labelKey)}</Text>
-                            </Pressable>
-                        );
-                    })}
+                <View style={[styles.field, showError && !budgetOk && styles.fieldError]}>
+                    <Text style={styles.currency}>Rp</Text>
+                    <TextInput
+                        style={styles.input}
+                        value={budgetText}
+                        onChangeText={onBudgetChange}
+                        keyboardType="number-pad"
+                        placeholder={t('trip.budget.placeholder')}
+                        placeholderTextColor={HOME.muted}
+                        maxLength={20}
+                    />
                 </View>
+                <Text style={styles.hint}>{t('trip.budget.hint')}</Text>
+                {showError && !budgetOk ? <Text style={styles.error}>{t('trip.error.budget')}</Text> : null}
 
-                {/* Durasi */}
                 <Text style={styles.label}>{t('trip.duration')}</Text>
                 <Pressable accessibilityRole="button" onPress={() => setSheet('duration')} style={styles.field}>
                     <Text style={[styles.fieldText, days === 0 && styles.placeholder]}>
@@ -165,7 +168,6 @@ export default function TripPreferencesScreen() {
                 </Pressable>
                 {showError && days === 0 ? <Text style={styles.error}>{t('trip.error.required')}</Text> : null}
 
-                {/* Jumlah wisatawan */}
                 <Text style={styles.label}>{t('trip.travelers')}</Text>
                 <Pressable accessibilityRole="button" onPress={() => setSheet('travelers')} style={styles.field}>
                     <Text style={[styles.fieldText, travelers === 0 && styles.placeholder]}>
@@ -250,14 +252,6 @@ const styles = StyleSheet.create({
         fontSize: 16,
         fontWeight: '800',
     },
-    label1: {
-        paddingHorizontal: SIDE,
-        marginTop: 2,
-        marginBottom: 10,
-        color: HOME.body,
-        fontSize: 14,
-        lineHeight: 20,
-    },
     chips: {
         flexDirection: 'row',
         flexWrap: 'wrap',
@@ -306,6 +300,26 @@ const styles = StyleSheet.create({
     },
     placeholder: {
         color: HOME.muted,
+    },
+    fieldError: {
+        borderColor: HOME.error,
+    },
+    currency: {
+        color: HOME.body,
+        fontSize: 14,
+        fontWeight: '700',
+    },
+    input: {
+        flex: 1,
+        height: 50,
+        color: HOME.title,
+        fontSize: 14,
+    },
+    hint: {
+        paddingHorizontal: SIDE + 4,
+        marginTop: 6,
+        color: HOME.muted,
+        fontSize: 12,
     },
     error: {
         paddingHorizontal: SIDE + 4,

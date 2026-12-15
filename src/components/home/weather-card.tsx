@@ -14,8 +14,6 @@ import { HOME, SIDE } from './home-theme';
 import { RegencyPicker } from './regency-picker';
 
 type IconName = ComponentProps<typeof Ionicons>['name'];
-
-/** Kode cuaca WMO -> kunci terjemahan + ikon. Teksnya diterjemahkan saat ditampilkan. */
 function describe(code: number): { labelKey: TranslationKey; icon: IconName } {
     if (code === 0) return { labelKey: 'weather.sunny', icon: 'sunny' };
     if (code <= 2) return { labelKey: 'weather.partlySunny', icon: 'partly-sunny' };

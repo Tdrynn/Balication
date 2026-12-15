@@ -25,7 +25,6 @@ export function RegencyPicker({ visible, selectedId, onSelect, onClose }: Props)
             onRequestClose={onClose}
         >
             <View style={styles.overlay}>
-                {/* Ketuk area gelap untuk menutup */}
                 <Pressable
                     accessibilityLabel="Tutup"
                     style={StyleSheet.absoluteFill}

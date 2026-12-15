@@ -1,13 +1,7 @@
-/**
- * Semua pemanggilan jaringan ada di file ini.
- * Kalau bentuk data API Anda berbeda, cukup ubah fungsi toDestination() di bawah.
- */
 import type { Regency } from '@/lib/regencies';
 
-// Alamat dasar API Anda, dibaca dari file .env (EXPO_PUBLIC_API_URL=http://10.0.2.2:3000)
 export const API_URL = (process.env.EXPO_PUBLIC_API_URL ?? '').replace(/\/+$/, '');
 
-/** Jalur endpoint destinasi populer di API Anda. Sesuaikan. */
 const POPULAR_PATH = '/destinations/popular';
 
 type Raw = Record<string, unknown>;
@@ -16,33 +10,27 @@ function isRecord(value: unknown): value is Raw {
     return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-/** GET JSON dengan pesan error yang mudah dipahami. */
 async function getJson(url: string, signal: AbortSignal): Promise<unknown> {
     let res: Response;
     try {
         res = await fetch(url, { signal, headers: { Accept: 'application/json' } });
     } catch (e) {
-        if (signal.aborted) throw e; // dibatalkan sengaja, biarkan hook yang menangani
+        if (signal.aborted) throw e;
         throw new Error('Tidak bisa terhubung. Periksa internet atau alamat server.');
     }
     if (!res.ok) throw new Error(`Server mengembalikan status ${res.status}`);
     return res.json();
 }
 
-/* ------------------------------------------------------------------ */
-/* CUACA (Open-Meteo: gratis, tanpa API key)                           */
-/* ------------------------------------------------------------------ */
-
 export type Weather = {
-    temperature: number; // °C
-    humidity: number; // %
-    windSpeed: number; // km/jam
-    code: number; // kode cuaca WMO
-    time: string; // "2026-11-01T12:15" (zona waktu Makassar)
-    regencyId: string; // kabupaten pemilik data ini
+    temperature: number;
+    humidity: number;
+    windSpeed: number;
+    code: number;
+    time: string;
+    regencyId: string;
 };
 
-// Koordinat tiap kabupaten ada di src/lib/regencies.ts
 function weatherUrl(regency: Regency): string {
     return (
         'https://api.open-meteo.com/v1/forecast' +
@@ -70,10 +58,6 @@ export async function fetchWeather(regency: Regency, signal: AbortSignal): Promi
     };
 }
 
-/* ------------------------------------------------------------------ */
-/* DESTINASI POPULER (API Anda)                                        */
-/* ------------------------------------------------------------------ */
-
 export type Destination = {
     id: string;
     name: string;
@@ -84,7 +68,6 @@ export type Destination = {
     priceUnit: 'person' | 'night';
 };
 
-/** Ambil nilai teks pertama yang ada dari daftar nama field. */
 function text(raw: Raw, keys: string[]): string | null {
     for (const key of keys) {
         const value = raw[key];
@@ -112,17 +95,12 @@ function firstImage(raw: Raw): string | null {
     return null;
 }
 
-/** Jika API mengirim alamat relatif (/uploads/a.jpg), tambahkan alamat server. */
 function toAbsolute(url: string | null): string | null {
     if (!url) return null;
     if (/^https?:\/\//i.test(url)) return url;
     return `${API_URL}${url.startsWith('/') ? '' : '/'}${url}`;
 }
 
-/**
- * >>> UBAH DI SINI jika nama field API Anda berbeda. <<<
- * Satu item dari API -> satu Destination yang dipakai tampilan.
- */
 function toDestination(raw: Raw, index: number): Destination {
     const location =
         text(raw, ['area', 'location', 'city', 'regency', 'kabupaten', 'address', 'lokasi']) ??
@@ -150,7 +128,6 @@ export async function fetchPopularDestinations(signal: AbortSignal): Promise<Des
 
     const json = await getJson(`${API_URL}${POPULAR_PATH}`, signal);
 
-    // Mendukung dua bentuk: [ ... ]  atau  { "data": [ ... ] }
     const list: unknown[] = Array.isArray(json)
         ? json
         : isRecord(json) && Array.isArray(json.data)

@@ -15,7 +15,6 @@ type Props = {
     onClose: () => void;
 };
 
-/** Lembar pilihan dari bawah (dipakai untuk Filter, Location, Price Range, Rating). */
 export function OptionSheet({ visible, title, options, selectedId, onSelect, onClose }: Props) {
     const insets = useSafeAreaInsets();
     const { t } = useLanguage();

@@ -146,7 +146,6 @@ export function Heading({ title, subtitle }: { title: string; subtitle: string }
 
 type TextFieldProps = Omit<TextInputProps, 'style' | 'secureTextEntry'> & {
     icon: 'person' | 'mail' | 'lock';
-    /** true = kolom password dengan tombol mata */
     password?: boolean;
     error?: string;
     inputRef?: Ref<TextInputHandle>;
@@ -255,7 +254,6 @@ export function PrimaryButton({
     );
 }
 
-/** Teks "Already have an Account? Log in." */
 export function SwitchLink({
     prefix,
     action,
