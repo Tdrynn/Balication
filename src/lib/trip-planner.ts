@@ -11,10 +11,6 @@ export const TRAFFIC_FACTOR = 1.3;
 export const CAR_SEATS = 4;
 export const COST_PER_KM = 6500;
 
-// ---------------------------------------------------------------------------
-// Kendaraan
-// ---------------------------------------------------------------------------
-
 export type VehicleId = 'car' | 'motor' | 'taxi';
 
 export type Vehicle = {
@@ -54,9 +50,44 @@ const DINNER_EARLIEST = 18 * 60;
 
 const durationOf = (d: Destination) => (isDining(d) ? MEAL_MINUTES : VISIT_MINUTES[d.kind]);
 
+export const maxStayOf = (d: Destination): number =>
+    isDining(d) ? MAX_STAY_MINUTES.dining : d.kind === 'Activity' ? MAX_STAY_MINUTES.Activity : MAX_STAY_MINUTES.Destination;
+
+/** Lama tinggal yang sah: kelipatan 15 menit, antara 30 menit dan batas maksimum tempat itu. */
+export const clampStay = (d: Destination, minutes: number): number =>
+    clampInt(roundTo(minutes, STAY_STEP), MIN_STAY_MINUTES, maxStayOf(d));
+
 export const DAY_START = 9 * 60;
-/** Batas hari: selesai paling lambat 20.00 (termasuk kembali ke penginapan) */
 export const DAY_MAX_MINUTES = 11 * 60;
+
+// ---- Jendela harian (berangkat dari akomodasi sampai kembali) ---------------------------------
+// Angka di bawah HARUS sama dengan app/services/schedule_rules.py di server.
+export const DEFAULT_DEPART = 9 * 60; // 09.00
+export const DEFAULT_RETURN = 20 * 60; // 20.00
+export const DAY_EARLIEST = 5 * 60;
+export const DAY_LATEST = 23 * 60;
+export const MIN_WINDOW = 4 * 60;
+export const WINDOW_STEP = 15;
+
+export type DayWindow = { depart: number; end: number };
+export const DEFAULT_WINDOW: DayWindow = { depart: DEFAULT_DEPART, end: DEFAULT_RETURN };
+
+const clampInt = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
+const roundTo = (n: number, step: number) => Math.round(n / step) * step;
+
+/** Rapikan jendela: kelipatan 15 menit, 05.00-23.00, selisih minimal 4 jam. */
+export function clampWindow(w: Partial<DayWindow> | undefined): DayWindow {
+    let depart = roundTo(clampInt(w?.depart ?? DEFAULT_DEPART, DAY_EARLIEST, DAY_LATEST - MIN_WINDOW), WINDOW_STEP);
+    let end = roundTo(clampInt(w?.end ?? DEFAULT_RETURN, DAY_EARLIEST + MIN_WINDOW, DAY_LATEST), WINDOW_STEP);
+    if (end - depart < MIN_WINDOW) end = Math.min(DAY_LATEST, depart + MIN_WINDOW);
+    if (end - depart < MIN_WINDOW) depart = end - MIN_WINDOW;
+    return { depart, end };
+}
+
+// ---- Batas lama di satu tempat -------------------------------------------------------------------
+export const STAY_STEP = 15;
+export const MIN_STAY_MINUTES = 30;
+export const MAX_STAY_MINUTES = { dining: 90, Destination: 240, Activity: 360 } as const;
 
 export const VISIT_MINUTES: Record<Destination['kind'], number> = {
     Destination: 120,
@@ -66,7 +97,6 @@ export const VISIT_MINUTES: Record<Destination['kind'], number> = {
 
 export type Leg = { km: number; minutes: number };
 
-/** Jarak garis lurus (km) */
 export function haversineKm(a: Point, b: Point): number {
     const rad = (x: number) => (x * Math.PI) / 180;
     const dLat = rad(b.lat - a.lat);
@@ -77,7 +107,6 @@ export function haversineKm(a: Point, b: Point): number {
 
 const round5 = (m: number) => Math.max(MIN_TRAVEL_MIN, Math.round(m / 5) * 5);
 
-/** Perkiraan perjalanan darat dari satu tempat ke tempat lain. */
 export function leg(from: Destination, to: Destination, geo: Geo): Leg {
     if (from.id === to.id) return { km: 0, minutes: 0 };
     const a = geo(from);
@@ -86,14 +115,11 @@ export function leg(from: Destination, to: Destination, geo: Geo): Leg {
         const km = haversineKm(a, b) * ROAD_FACTOR;
         return { km: Math.round(km * 10) / 10, minutes: round5((km / AVG_SPEED_KMH) * 60 + PARKING_MIN) };
     }
-    // Tanpa koordinat: tebak dari kabupaten
     return from.regencyId && from.regencyId === to.regencyId ? { km: 10, minutes: 30 } : { km: 40, minutes: 80 };
 }
 
-/** Hasil dari backend (OSRM): jarak jalan sebenarnya dan waktu mengemudi tanpa kemacetan. */
 export type RoadLeg = { km: number; driveMinutes: number };
 
-/** Ubah hasil OSRM ke format Leg yang sama dengan perkiraan: tambah kemacetan dan waktu parkir. */
 export function legFromRoad(r: RoadLeg, trafficFactor = TRAFFIC_FACTOR): Leg {
     return {
         km: Math.round(r.km * 10) / 10,
@@ -101,24 +127,19 @@ export function legFromRoad(r: RoadLeg, trafficFactor = TRAFFIC_FACTOR): Leg {
     };
 }
 
-/**
- * Terapkan jarak jalan pada satu hari. `legs` berurutan: [penginapan->tempat1]?, tempat1->tempat2, ...,
- * [tempatTerakhir->penginapan]?. Bagian di dalam [] hanya ada bila ada penginapan.
- * reschedule=true: jam kunjungan dihitung ulang dari DAY_START; false: jam yang ada dipertahankan.
- * Mengembalikan null bila jumlah leg tidak sesuai (pemanggil tetap memakai perkiraan lama).
- */
 export function applyRoadLegs<S extends { start: number; duration: number }>(
     stops: S[],
     legs: RoadLeg[],
     hasStay: boolean,
     reschedule: boolean,
     trafficFactor = TRAFFIC_FACTOR,
+    depart = DAY_START,
 ): { stops: (S & { travelMinutes: number; travelKm: number })[]; returnMinutes: number; returnKm: number } | null {
     if (stops.length === 0) return null;
     const expected = stops.length - 1 + (hasStay ? 2 : 0);
     if (legs.length !== expected) return null;
     let next = 0;
-    let time = DAY_START;
+    let time = depart;
     const out = stops.map((stop, i) => {
         const l: Leg = i > 0 || hasStay ? legFromRoad(legs[next++], trafficFactor) : { km: 0, minutes: 0 };
         let start = stop.start;
@@ -135,17 +156,12 @@ export function applyRoadLegs<S extends { start: number; duration: number }>(
 
 export const formatKm = (km: number) => (km < 10 ? km.toFixed(1) : String(Math.round(km)));
 
-// ---------------------------------------------------------------------------
-// Urutan kunjungan: tetangga terdekat + 2-opt
-// ---------------------------------------------------------------------------
-
 function pathCost(order: Destination[], anchor: Destination | null, geo: Geo): number {
     let sum = anchor && order.length ? leg(anchor, order[0], geo).minutes : 0;
     for (let i = 1; i < order.length; i++) sum += leg(order[i - 1], order[i], geo).minutes;
     return sum;
 }
 
-/** Urutan terpendek (perkiraan) melewati semua tempat; mulai dekat penginapan jika ada. */
 export function orderStops(visits: Destination[], anchor: Destination | null, geo: Geo): Destination[] {
     if (visits.length <= 2) {
         return anchor && visits.length === 2 && leg(anchor, visits[1], geo).minutes < leg(anchor, visits[0], geo).minutes
@@ -156,7 +172,6 @@ export function orderStops(visits: Destination[], anchor: Destination | null, ge
     let best: Destination[] = [];
     let bestCost = Infinity;
 
-    // Coba setiap titik awal (jumlah tempat kecil), ambil yang terbaik
     for (const start of visits) {
         const left = visits.filter((v) => v.id !== start.id);
         const order = [start];
@@ -169,7 +184,6 @@ export function orderStops(visits: Destination[], anchor: Destination | null, ge
             order.push(left.splice(k, 1)[0]);
         }
 
-        // 2-opt: balik potongan rute selama membuat total lebih pendek
         let improved = true;
         let guard = 0;
         while (improved && guard++ < 20) {
@@ -194,12 +208,15 @@ export function orderStops(visits: Destination[], anchor: Destination | null, ge
     return best;
 }
 
-// ---------------------------------------------------------------------------
-// Pembagian ke hari + jadwal
-// ---------------------------------------------------------------------------
-
 export type PlannedStop = { destination: Destination; start: number; duration: number; travelMinutes: number; travelKm: number };
-export type PlannedDay = { stops: PlannedStop[]; returnMinutes: number; returnKm: number; endMinutes: number };
+export type PlannedDay = {
+    stops: PlannedStop[];
+    returnMinutes: number;
+    returnKm: number;
+    endMinutes: number;
+    departMinutes: number;
+    returnAtMinutes: number;
+};
 
 function dayLoad(seg: Destination[], anchor: Destination | null, geo: Geo, reserve = 0): number {
     let load = reserve + seg.reduce((s, d) => s + durationOf(d), 0);
@@ -208,13 +225,13 @@ function dayLoad(seg: Destination[], anchor: Destination | null, geo: Geo, reser
     return load;
 }
 
-/** Bagi rute menjadi paling banyak `days` bagian berurutan dengan beban terberat sekecil mungkin. */
 function partition(
     order: Destination[],
     days: number,
     anchor: Destination | null,
     geo: Geo,
     reserve = 0,
+    maxLoad = DAY_MAX_MINUTES,
 ): Destination[][] | null {
     const n = order.length;
     const INF = Number.POSITIVE_INFINITY;
@@ -222,7 +239,7 @@ function partition(
     for (let i = 0; i < n; i++) {
         for (let j = i + 1; j <= n; j++) {
             const l = dayLoad(order.slice(i, j), anchor, geo, reserve);
-            load[i][j] = l <= DAY_MAX_MINUTES ? l : INF;
+            load[i][j] = l <= maxLoad ? l : INF;
         }
     }
     const best: number[][] = Array.from({ length: days + 1 }, () => Array(n + 1).fill(INF));
@@ -252,7 +269,6 @@ function partition(
 
 export type Plan = { days: PlannedDay[]; unscheduled: Destination[] };
 
-/** Jarak garis lurus terdekat (km) dari tempat makan ke salah satu tempat pada satu hari. */
 function nearestKm(d: Destination, seg: Destination[], geo: Geo): number {
     const a = geo(d);
     if (!a) return 1e6;
@@ -264,7 +280,6 @@ function nearestKm(d: Destination, seg: Destination[], geo: Geo): number {
     return best;
 }
 
-/** Tiap hari paling banyak 2 tempat makan (siang, malam). Hari tanpa tempat makan diutamakan, tapi jarak lebih penting. */
 function assignMeals(segments: Destination[][], meals: Destination[], geo: Geo) {
     const byDay: Destination[][] = segments.map(() => []);
     const leftover: Destination[] = [];
@@ -285,17 +300,43 @@ function assignMeals(segments: Destination[][], meals: Destination[], geo: Geo) 
     return { byDay, leftover };
 }
 
-/**
- * Susun jadwal. Tempat yang tidak muat dalam jumlah hari yang dipilih (berdasarkan jarak dan durasi)
- * dikeluarkan satu per satu, mulai dari yang ratingnya terendah, dan dilaporkan di `unscheduled`.
- * Tempat makan (isDining) dipisahkan dari kunjungan: dipasang sebagai makan siang (dan makan malam bila ada
- * dua) pada hari yang tempat kunjungannya paling dekat.
- */
-export function planDays(allVisits: Destination[], days: number, stay: Destination | null, geo: Geo): Plan {
+/** Susun satu hari; jika melewati jam kembali, buang makan malam, makan siang, lalu tempat berating terendah. */
+function fitDay(
+    seg: Destination[],
+    stay: Destination | null,
+    geo: Geo,
+    meals: Destination[],
+    w: DayWindow,
+    dropped: Destination[],
+): PlannedDay | null {
+    let visits = [...seg];
+    const mealList = [...meals];
+    while (visits.length > 0) {
+        const day = schedule(visits, stay, geo, mealList, w.depart);
+        if (day.endMinutes <= w.end) return { ...day, departMinutes: w.depart, returnAtMinutes: w.end };
+        if (mealList.length > 0) {
+            dropped.push(mealList.pop() as Destination);
+            continue;
+        }
+        const worst = visits.reduce((a, d) => (d.rating < a.rating ? d : a), visits[0]);
+        dropped.push(worst);
+        visits = visits.filter((d) => d.id !== worst.id);
+    }
+    dropped.push(...mealList);
+    return null;
+}
+
+export function planDays(
+    allVisits: Destination[],
+    days: number,
+    stay: Destination | null,
+    geo: Geo,
+    window?: Partial<DayWindow>,
+): Plan {
+    const w = clampWindow(window);
     let meals = allVisits.filter(isDining);
     let pool = allVisits.filter((d) => !isDining(d));
     if (pool.length === 0) {
-        // hanya tempat makan yang dipilih: jadwalkan seperti kunjungan biasa
         pool = meals;
         meals = [];
     }
@@ -305,14 +346,15 @@ export function planDays(allVisits: Destination[], days: number, stay: Destinati
 
     while (pool.length > 0) {
         const order = orderStops(pool, stay, geo);
-        const segments = partition(order, dayCount, stay, geo, reserve);
+        const segments = partition(order, dayCount, stay, geo, reserve, w.end - w.depart);
         if (segments) {
             const { byDay, leftover } = assignMeals(segments, meals, geo);
             unscheduled.push(...leftover);
-            return { days: segments.map((seg, i) => schedule(seg, stay, geo, byDay[i])), unscheduled };
+            const planned = segments
+                .map((seg, i) => fitDay(seg, stay, geo, byDay[i], w, unscheduled))
+                .filter((d): d is PlannedDay => d !== null);
+            return { days: planned, unscheduled };
         }
-        // tidak muat: buang yang ratingnya terendah lalu coba lagi
-        // rating terendah dulu; jika sama, yang paling jauh dari penginapan (atau dari tempat lain)
         const far = (d: Destination) =>
             stay ? leg(stay, d, geo).minutes : pool.reduce((sum, o) => sum + leg(o, d, geo).minutes, 0);
         const worst = pool.reduce((w, d) => (d.rating < w.rating || (d.rating === w.rating && far(d) > far(w)) ? d : w), pool[0]);
@@ -323,9 +365,15 @@ export function planDays(allVisits: Destination[], days: number, stay: Destinati
     return { days: [], unscheduled };
 }
 
-function schedule(seg: Destination[], stay: Destination | null, geo: Geo, meals: Destination[] = []): PlannedDay {
+function schedule(
+    seg: Destination[],
+    stay: Destination | null,
+    geo: Geo,
+    meals: Destination[] = [],
+    depart = DAY_START,
+): Omit<PlannedDay, 'departMinutes' | 'returnAtMinutes'> {
     const [lunch, dinner] = meals;
-    let time = DAY_START;
+    let time = depart;
     let prev: Destination | null = stay;
     const stops: PlannedStop[] = [];
 
@@ -353,25 +401,75 @@ function schedule(seg: Destination[], stay: Destination | null, geo: Geo, meals:
         }
         add(destination);
     }
-    if (!lunchDone) add(lunch, LUNCH_EARLIEST); // semua kunjungan selesai sebelum siang
+    if (!lunchDone) add(lunch, LUNCH_EARLIEST);
     if (dinner) add(dinner, DINNER_EARLIEST);
 
     const back = stay && prev ? leg(prev, stay, geo) : { km: 0, minutes: 0 };
     return { stops, returnMinutes: back.minutes, returnKm: back.km, endMinutes: time + back.minutes };
 }
 
-// ---------------------------------------------------------------------------
-// Biaya transportasi
-// ---------------------------------------------------------------------------
-
 export function totalKm(days: { stops: { travelKm?: number }[]; returnKm?: number }[]): number {
     return days.reduce((s, d) => s + d.stops.reduce((x, st) => x + (st.travelKm ?? 0), 0) + (d.returnKm ?? 0), 0);
 }
 
-/** Mobil + sopir, dibulatkan ke Rp1.000. Rombongan lebih dari CAR_SEATS memakai beberapa mobil. */
 export function transportCost(km: number, travelers: number): number {
     const cars = Math.max(1, Math.ceil(travelers / CAR_SEATS));
     return Math.round((km * cars * COST_PER_KM) / 1000) * 1000;
 }
 
 export const carsNeeded = (travelers: number) => Math.max(1, Math.ceil(travelers / CAR_SEATS));
+// ---- Mengubah satu hari (dipakai layar itinerary) ---------------------------------------------------
+export type TimedStop = { destination: Destination; start: number; duration: number; travelMinutes?: number };
+export type TimedDay = {
+    stops: TimedStop[];
+    returnMinutes?: number;
+    departMinutes?: number;
+    returnAtMinutes?: number;
+};
+
+export const dayWindowOf = (day: TimedDay): DayWindow =>
+    clampWindow({ depart: day.departMinutes, end: day.returnAtMinutes });
+
+/** Jam tiba kembali di akomodasi (tempat terakhir selesai + waktu tempuh pulang). */
+export function dayEndMinutes(day: TimedDay): number {
+    const last = day.stops[day.stops.length - 1];
+    return last ? last.start + last.duration + (day.returnMinutes ?? 0) : (day.departMinutes ?? DEFAULT_DEPART);
+}
+
+/** Total waktu hari itu: dari berangkat sampai tiba kembali. */
+export function dayTotalMinutes(day: TimedDay): number {
+    if (day.stops.length === 0) return 0;
+    return Math.max(0, dayEndMinutes(day) - dayWindowOf(day).depart);
+}
+
+export const dayFits = (day: TimedDay): boolean => dayEndMinutes(day) <= dayWindowOf(day).end;
+
+const shiftFrom = <D extends TimedDay>(day: D, from: number, delta: number): D => ({
+    ...day,
+    stops: day.stops.map((s, i) => (i >= from ? { ...s, start: s.start + delta } : s)),
+});
+
+/** Ubah lama di satu tempat (dibatasi 30 menit sampai maksimum tempat itu); tempat sesudahnya bergeser. */
+export function setStopDuration<D extends TimedDay>(day: D, index: number, minutes: number): D {
+    const stop = day.stops[index];
+    if (!stop) return day;
+    const next = clampStay(stop.destination, minutes);
+    const delta = next - stop.duration;
+    if (delta === 0) return day;
+    const moved = shiftFrom(day, index + 1, delta);
+    return { ...moved, stops: moved.stops.map((s, i) => (i === index ? { ...s, duration: next } : s)) };
+}
+
+/** Ubah jam berangkat; seluruh tempat bergeser sama banyak, jam kembali tetap. */
+export function setDepart<D extends TimedDay>(day: D, depart: number): D {
+    const w = dayWindowOf(day);
+    const next = clampWindow({ depart, end: w.end }).depart;
+    const delta = next - w.depart;
+    return { ...shiftFrom(day, 0, delta), departMinutes: next, returnAtMinutes: w.end };
+}
+
+/** Ubah jam kembali paling lambat; jadwal tidak berubah (cek dayFits). */
+export function setReturnAt<D extends TimedDay>(day: D, end: number): D {
+    const w = dayWindowOf(day);
+    return { ...day, departMinutes: w.depart, returnAtMinutes: clampWindow({ depart: w.depart, end }).end };
+}

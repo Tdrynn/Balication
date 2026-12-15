@@ -13,10 +13,6 @@ type Props = {
     onClose: () => void;
 };
 
-/**
- * Konfirmasi "Reset chat". Riwayat hanya disembunyikan dari tampilan aplikasi; pesan di database tidak dihapus.
- * Tempat: src/components/profile/reset-chat-dialog.tsx
- */
 export function ResetChatDialog({ visible, onClose }: Props) {
     const { t } = useLanguage();
     const [busy, setBusy] = useState(false);
@@ -36,7 +32,7 @@ export function ResetChatDialog({ visible, onClose }: Props) {
             await resetChat();
             onClose();
         } catch {
-            setFailed(true); // dialog tetap terbuka supaya bisa dicoba lagi
+            setFailed(true);
         } finally {
             setBusy(false);
         }

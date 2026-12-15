@@ -37,7 +37,6 @@ function AiAvatar() {
     );
 }
 
-/** Pesan dari AI (kiri) dengan kartu destinasi opsional. */
 export function AiMessage({ message }: { message: ChatMessage }) {
     return (
         <View style={styles.block}>
@@ -66,7 +65,6 @@ export function AiMessage({ message }: { message: ChatMessage }) {
     );
 }
 
-/** Pesan dari pengguna (kanan). */
 export function UserMessage({ message, initial }: { message: ChatMessage; initial: string }) {
     return (
         <View style={[styles.block, styles.userRow]}>
@@ -83,7 +81,6 @@ export function UserMessage({ message, initial }: { message: ChatMessage; initia
     );
 }
 
-/** Indikator "AI sedang mengetik". */
 export function TypingIndicator() {
     return (
         <View style={[styles.block, styles.aiRow]}>
@@ -96,7 +93,6 @@ export function TypingIndicator() {
     );
 }
 
-/** Tombol pertanyaan cepat. */
 export function SuggestionChip({
     label,
     icon,

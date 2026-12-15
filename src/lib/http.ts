@@ -1,11 +1,3 @@
-/**
- * Klien HTTP ke backend Balication.
- * - Menyimpan token di SecureStore (terenkripsi), bukan AsyncStorage.
- * - Menambahkan Authorization dan Accept-Language otomatis.
- * - Jika menerima 401, mencoba memperbarui token SEKALI, lalu mengulang permintaan.
- *
- * Pasang paketnya:  npx expo install expo-secure-store
- */
 import * as SecureStore from 'expo-secure-store';
 
 import { API_URL } from '@/lib/api';
@@ -33,7 +25,6 @@ export const setApiLanguage = (next: 'id' | 'en') => {
 };
 export const getApiLanguage = () => language;
 
-/** Dipanggil ketika sesi benar-benar berakhir (refresh token ditolak server). */
 export const setSessionExpiredHandler = (handler: (() => void) | null) => {
   onSessionExpired = handler;
 };
@@ -61,7 +52,7 @@ export async function saveTokens(accessToken: string, refreshToken: string): Pro
       SecureStore.setItemAsync(REFRESH_KEY, refreshToken),
     ]);
   } catch {
-    // tidak fatal: sesi hanya tidak diingat setelah aplikasi ditutup
+    
   }
 }
 
@@ -71,7 +62,7 @@ export async function clearTokens(): Promise<void> {
   try {
     await Promise.all([SecureStore.deleteItemAsync(ACCESS_KEY), SecureStore.deleteItemAsync(REFRESH_KEY)]);
   } catch {
-    // abaikan
+    
   }
 }
 
@@ -105,9 +96,7 @@ function refreshTokens(): Promise<RefreshResult> {
 }
 
 type Options = Omit<RequestInit, 'body'> & {
-  /** objek apa pun; otomatis di-JSON-kan */
   body?: unknown;
-  /** false untuk endpoint publik (login, daftar, daftar destinasi) */
   auth?: boolean;
   timeoutMs?: number;
 };
@@ -146,7 +135,7 @@ export async function api<T>(path: string, options: Options = {}): Promise<T> {
   try {
     res = await run();
   } catch (e) {
-    if (signal?.aborted) throw e; // dibatalkan sengaja (mis. layar ditutup)
+    if (signal?.aborted) throw e;
     throw networkError();
   }
 
@@ -172,7 +161,7 @@ export async function api<T>(path: string, options: Options = {}): Promise<T> {
       if (json.error?.code) code = json.error.code;
       if (json.error?.message) message = json.error.message;
     } catch {
-      // badan bukan JSON
+      
     }
     throw new ApiError(res.status, code, message);
   }

@@ -1,5 +1,6 @@
 import { useRef, useState, type ComponentRef } from 'react';
-import { Alert, Pressable, StyleSheet, Text, View, type TextInput } from 'react-native';
+import { router } from 'expo-router';
+import { Pressable, StyleSheet, Text, View, type TextInput } from 'react-native';
 
 import {
     AuthShell,
@@ -90,10 +91,7 @@ export default function LoginScreen() {
                 <Pressable
                     hitSlop={8}
                     accessibilityRole="button"
-                    onPress={() =>
-                        // TODO: arahkan ke alur reset password Anda.
-                        Alert.alert('Forgot Password', 'Reset password belum dihubungkan.')
-                    }
+                    onPress={() => router.push('/forgot-password')}
                 >
                     <Text style={styles.forgotText}>{t('login.forgot')}</Text>
                 </Pressable>

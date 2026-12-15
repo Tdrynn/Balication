@@ -5,7 +5,6 @@ import { LayoutAnimation, Pressable, StyleSheet, Text, View } from 'react-native
 import { HOME, SIDE } from '@/components/home/home-theme';
 import { useLanguage } from '@/context/language';
 
-/** Panggil tepat sebelum mengubah state buka/tutup agar perubahan tinggi tampil halus. */
 export function animateLayout() {
     LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
 }
@@ -13,13 +12,10 @@ export function animateLayout() {
 type Props = {
     open: boolean;
     onToggle: () => void;
-    /** jumlah filter yang sedang aktif; ditampilkan sebagai lencana saat filter disembunyikan */
     activeCount: number;
-    /** isi di sisi kanan, contoh: jumlah hasil atau tombol reset */
     trailing?: ReactNode;
 };
 
-/** Baris tombol "Filter" yang menampilkan atau menyembunyikan panel filter. */
 export function FilterToggle({ open, onToggle, activeCount, trailing }: Props) {
     const { t } = useLanguage();
 

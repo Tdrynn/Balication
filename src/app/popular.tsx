@@ -13,7 +13,6 @@ import { normalize, type Destination } from '@/lib/destinations';
 import { api } from '@/lib/http';
 import { useWishlist } from '@/lib/wishlist-store';
 
-/** Semua destinasi populer (maks. 50, diurutkan server). Fungsi tetap agar useRemote tidak memuat ulang terus. */
 async function fetchAllPopular(signal: AbortSignal): Promise<Destination[]> {
     const json = await api<unknown>('/destinations/popular?limit=50', { auth: false, signal });
     const list = Array.isArray(json)
@@ -24,7 +23,6 @@ async function fetchAllPopular(signal: AbortSignal): Promise<Destination[]> {
     return list.map(normalize).filter((d): d is Destination => d !== null);
 }
 
-/** Dibuka dari "Show all" pada Popular Destination di Home. */
 export default function PopularScreen() {
     const insets = useSafeAreaInsets();
     const router = useRouter();

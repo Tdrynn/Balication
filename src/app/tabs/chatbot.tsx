@@ -27,6 +27,7 @@ import { HOME, SIDE } from '@/components/home/home-theme';
 import { useAuth } from '@/context/auth';
 import { useLanguage } from '@/context/language';
 import { PlanCard } from '@/components/chat/plan-card';
+import { ResetChatDialog } from '@/components/profile/reset-chat-dialog';
 import {
   askAI,
   chatCopy,
@@ -49,7 +50,7 @@ export default function ChatbotScreen() {
   const insets = useSafeAreaInsets();
   const { width, height: windowHeight } = useWindowDimensions();
   const { account } = useAuth();
-  const { language } = useLanguage();
+  const { language, t } = useLanguage();
   const copy = chatCopy(language);
   const initial = (account?.name ?? 'U').trim().charAt(0).toUpperCase() || 'U';
 
@@ -57,6 +58,7 @@ export default function ChatbotScreen() {
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
   const [keyboardOpen, setKeyboardOpen] = useState(false);
+  const [confirmReset, setConfirmReset] = useState(false);
 
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const counter = useRef(0);
@@ -69,7 +71,6 @@ export default function ChatbotScreen() {
     };
   }, []);
 
-  // Muat riwayat dari server saat layar dibuka. Dilewati bila pengguna sudah mengirim pesan selagi memuat.
   const signedIn = Boolean(account);
   const touched = useRef(false);
   useEffect(() => {
@@ -81,12 +82,11 @@ export default function ChatbotScreen() {
         setMessages([greeting(), ...items]);
       })
       .catch(() => {
-        // offline / belum login: tetap tampilkan sapaan
+        
       });
     return () => controller.abort();
   }, [signedIn]);
 
-  // Reset chat dari layar Profil: kembali ke sapaan awal
   const resetVersion = useChatResetVersion();
   useEffect(() => {
     if (resetVersion === 0) return;
@@ -94,7 +94,6 @@ export default function ChatbotScreen() {
     setMessages([greeting()]);
   }, [resetVersion]);
 
-  // Saat keyboard terbuka, navbar tersembunyi, jadi ruang bawah tidak perlu besar
   useEffect(() => {
     const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
     const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
@@ -107,7 +106,7 @@ export default function ChatbotScreen() {
   }, []);
 
   const NAV_CLEARANCE = 98;
-  const rootRef = useRef<React.ElementRef<typeof View>>(null);
+  const rootRef = useRef<ComponentRef<typeof View>>(null);
   const [reserved, setReserved] = useState(0);
   const measureReserved = () => {
     rootRef.current?.measureInWindow((_x, y, _w, h) => {
@@ -140,7 +139,6 @@ export default function ChatbotScreen() {
     push({ role: 'user', text });
     setBusy(true);
 
-    // Riwayat untuk konteks AI: 10 pesan terakhir, tanpa sapaan awal
     const history = messages
       .filter((m) => m.id !== 'greeting')
       .slice(-10)
@@ -182,12 +180,20 @@ export default function ChatbotScreen() {
         behavior="padding"
         keyboardVerticalOffset={0}
       >
-        {/* Header */}
         <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
-          <Text style={styles.brand}>Balication</Text>
+          <Text style={styles.brand}>Chatbot</Text>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t('profile.resetChat')}
+            hitSlop={10}
+            onPress={() => setConfirmReset(true)}
+            style={({ pressed }) => [styles.resetButton, pressed && styles.pressed]}
+          >
+            <Ionicons name="refresh" size={20} color="red" />
+          </Pressable>
         </View>
+        <ResetChatDialog visible={confirmReset} onClose={() => setConfirmReset(false)} />
 
-        {/* Percakapan */}
         <View style={styles.chatArea}>
           <ScrollView
             ref={scrollRef}
@@ -209,7 +215,6 @@ export default function ChatbotScreen() {
 
             {busy ? <TypingIndicator /> : null}
 
-            {/* Pertanyaan bawaan: tampil penuh sebelum percakapan dimulai */}
             {!hasConversation ? (
               <View style={styles.chipsWrap}>
                 {copy.suggestions.slice(0, 4).map((item) => (
@@ -225,7 +230,6 @@ export default function ChatbotScreen() {
           </ScrollView>
         </View>
 
-        {/* Pertanyaan bawaan setelah percakapan berjalan */}
         {hasConversation && !busy ? (
           <ScrollView
             horizontal
@@ -245,7 +249,6 @@ export default function ChatbotScreen() {
           </ScrollView>
         ) : null}
 
-        {/* Kolom input */}
         <View style={[styles.inputRow, { paddingBottom: bottomSpace }]}>
           <View style={styles.inputBox}>
             <TextInput
@@ -305,9 +308,20 @@ const styles = StyleSheet.create({
     paddingBottom: 12,
   },
   brand: {
+    flex: 1,
     color: HOME.title,
     fontSize: 22,
     fontWeight: '800',
+  },
+  resetButton: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    borderWidth: 1,
+    borderColor: HOME.border,
+    backgroundColor: "#FBD9D5",
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   chatArea: {
     flex: 1,
@@ -345,7 +359,6 @@ const styles = StyleSheet.create({
     gap: 10,
     paddingHorizontal: SIDE,
     paddingTop: 10,
-    // sama dengan area chat dan deretan chip, supaya panel terlihat menyatu sampai ke kolom ketik
     backgroundColor: 'rgba(255, 255, 255, 0.75)',
   },
   inputBox: {

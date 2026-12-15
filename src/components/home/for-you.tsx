@@ -67,7 +67,6 @@ function Skeleton() {
   );
 }
 
-/** Bagian "Rekomendasi untuk Anda" di Home, berdasarkan preferensi yang dipilih pengguna. */
 export function ForYou() {
   const router = useRouter();
   const { t } = useLanguage();
@@ -76,7 +75,6 @@ export function ForYou() {
 
   if (categories.length === 0) return null;
 
-  // Home hanya menampilkan beberapa teratas; daftar lengkap ada di "Show all"
   const items = recommend(data ?? [], categories, 8);
 
   return (
@@ -166,7 +164,6 @@ const styles = StyleSheet.create({
     gap: 12,
     paddingHorizontal: SIDE,
   },
-  // Kartu putih: lebar = foto + padding kiri-kanan
   card: {
     width: IMAGE_WIDTH + CARD_PADDING * 2 + CARD_BORDER * 2,
     gap: 4,

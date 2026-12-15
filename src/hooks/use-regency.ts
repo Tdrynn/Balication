@@ -12,8 +12,8 @@ import {
 } from '@/lib/regencies';
 
 const STORAGE_KEY = 'weather_regency_v1';
-const AUTO = 'auto'; // nilai tersimpan jika pengguna memilih "Gunakan lokasi saya"
-const MAX_DISTANCE_KM = 100; // lebih jauh dari ini dianggap di luar Bali
+const AUTO = 'auto';
+const MAX_DISTANCE_KM = 100;
 
 export type LocateResult = 'ok' | 'denied' | 'outside' | 'error';
 
@@ -21,10 +21,6 @@ type Detection =
     | { status: 'ok'; regencyId: string }
     | { status: Exclude<LocateResult, 'ok'> };
 
-/**
- * Mencari kabupaten tempat pengguna berada.
- * askPermission = false: tidak memunculkan dialog izin (dipakai saat aplikasi dibuka).
- */
 async function detectRegency(askPermission: boolean): Promise<Detection> {
     try {
         let permission = await Location.getForegroundPermissionsAsync();
@@ -42,14 +38,12 @@ async function detectRegency(askPermission: boolean): Promise<Detection> {
         const nearest = nearestRegency(latitude, longitude);
         if (nearest.distanceKm > MAX_DISTANCE_KM) return { status: 'outside' };
 
-        // Nama kabupaten dari alamat lebih akurat daripada jarak ke titik pusat
-        // (contoh: Kuta masuk Badung, tetapi lebih dekat ke pusat Denpasar).
         let matched: Regency | undefined;
         try {
             const [place] = await Location.reverseGeocodeAsync({ latitude, longitude });
             matched = findRegencyByText(place?.subregion) ?? findRegencyByText(place?.city);
         } catch {
-            // alamat tidak tersedia: pakai kabupaten terdekat
+            
         }
 
         return { status: 'ok', regencyId: (matched ?? nearest.regency).id };
@@ -58,19 +52,15 @@ async function detectRegency(askPermission: boolean): Promise<Detection> {
     }
 }
 
-/** Kabupaten untuk cuaca: dipilih manual, atau otomatis mengikuti lokasi pengguna. */
 export function useRegency(): {
     regency: Regency;
-    /** true jika sedang mengikuti lokasi pengguna */
     auto: boolean;
     select: (id: string) => void;
-    /** Meminta izin (jika perlu), lalu mengikuti lokasi pengguna */
     locate: () => Promise<LocateResult>;
 } {
-    const [mode, setMode] = useState<string>(DEFAULT_REGENCY_ID); // 'auto' atau id kabupaten
+    const [mode, setMode] = useState<string>(DEFAULT_REGENCY_ID);
     const [detectedId, setDetectedId] = useState<string | null>(null);
 
-    // Saat aplikasi dibuka: pulihkan pilihan terakhir
     useEffect(() => {
         let active = true;
 
@@ -80,19 +70,17 @@ export function useRegency(): {
                 if (!active || !saved) return;
 
                 if (saved === AUTO) {
-                    // Tanpa dialog izin; hanya jika izin sudah pernah diberikan
                     const result = await detectRegency(false);
                     if (!active) return;
                     if (result.status === 'ok') {
                         setDetectedId(result.regencyId);
                         setMode(AUTO);
                     }
-                    // gagal: tetap memakai kabupaten bawaan
                 } else if (findRegency(saved)) {
                     setMode(saved);
                 }
             } catch {
-                // gagal membaca: pakai kabupaten bawaan
+                
             }
         })();
 
@@ -105,7 +93,7 @@ export function useRegency(): {
         if (!findRegency(id)) return;
         setMode(id);
         AsyncStorage.setItem(STORAGE_KEY, id).catch(() => {
-            // tidak fatal: pilihan hanya tidak diingat
+            
         });
     }, []);
 
@@ -116,7 +104,7 @@ export function useRegency(): {
         setDetectedId(result.regencyId);
         setMode(AUTO);
         AsyncStorage.setItem(STORAGE_KEY, AUTO).catch(() => {
-            // tidak fatal
+            
         });
         return 'ok';
     }, []);

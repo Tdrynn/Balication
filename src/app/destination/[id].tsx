@@ -57,7 +57,6 @@ export default function DestinationDetailScreen() {
         </Pressable>
     );
 
-    // Memuat: kerangka halaman
     if (!destination && loading && !data) {
         return (
             <View style={styles.root}>
@@ -68,7 +67,6 @@ export default function DestinationDetailScreen() {
         );
     }
 
-    // Gagal / tidak ditemukan
     if (!destination) {
         return (
             <View style={styles.state}>
@@ -90,12 +88,10 @@ export default function DestinationDetailScreen() {
 
     const loc = localize(destination, language);
     const wished = wishlist.has(destination.id);
-    // Tanpa gambar: satu slide pengganti (blok warna)
     const slides: (string | undefined)[] =
         destination.images.length > 0 ? destination.images : [undefined];
 
     const openMaps = () => {
-        // Prioritas: tautan Google Maps dari admin -> koordinat -> pencarian nama tempat
         let url: string;
         if (destination.mapsUrl) {
             url = destination.mapsUrl;
@@ -108,7 +104,7 @@ export default function DestinationDetailScreen() {
             url = `https://www.google.com/maps/search/?api=1&query=${query}`;
         }
         Linking.openURL(url).catch(() => {
-            // tidak ada aplikasi peta / peramban: abaikan
+            
         });
     };
 
@@ -121,7 +117,6 @@ export default function DestinationDetailScreen() {
                 contentContainerStyle={styles.scrollContent}
                 bounces={false}
             >
-                {/* Carousel gambar */}
                 <View>
                     <FlatList
                         data={slides}
@@ -153,7 +148,6 @@ export default function DestinationDetailScreen() {
                     ) : null}
                 </View>
 
-                {/* Lembar informasi */}
                 <View style={[styles.sheet, { paddingBottom: insets.bottom + 24 }]}>
                     <View style={styles.titleRow}>
                         <View style={styles.pin}>
@@ -216,7 +210,6 @@ export default function DestinationDetailScreen() {
 
                     <View style={styles.spacer} />
 
-                    {/* Tiket dan lokasi */}
                     <View style={styles.actions}>
                         <View style={styles.action}>
                             <Ionicons name="ticket" size={34} color={HOME.primary} />

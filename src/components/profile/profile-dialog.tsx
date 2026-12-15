@@ -19,7 +19,6 @@ type Props = {
     visible: boolean;
     onClose: () => void;
     icon: IconName;
-    /** warna kotak ikon di atas dialog */
     iconColor?: string;
     title: string;
     text?: string;
@@ -29,10 +28,6 @@ type Props = {
     confirmDisabled?: boolean;
 };
 
-/**
- * Dialog di tengah layar dengan desain yang sama seperti konfirmasi "Log out":
- * kotak ikon, judul, teks, lalu dua tombol (Batal dan aksi utama).
- */
 export function ProfileDialog({
     visible,
     onClose,

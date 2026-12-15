@@ -12,7 +12,6 @@ type Props = {
     onClose: () => void;
 };
 
-/** Dialog pilih bahasa aplikasi; bahasa baru berlaku setelah menekan Simpan. */
 export function LanguageDialog({ visible, onClose }: Props) {
     const { t, language, setLanguage } = useLanguage();
     const [draft, setDraft] = useState<Language | null>(null);

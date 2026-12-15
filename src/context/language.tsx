@@ -48,7 +48,7 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
                     })
             })
             .catch(() => {
-                // gagal membaca: tetap memakai bahasa HP
+                
             })
             .finally(() => {
                 if (active) setLoaded(true);

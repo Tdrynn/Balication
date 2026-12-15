@@ -7,7 +7,6 @@ import type { TranslationKey } from '@/lib/translations';
 
 type IconName = ComponentProps<typeof MaterialCommunityIcons>['name'];
 
-/** Minimal kategori yang harus dipilih pengguna. */
 export const MIN_CATEGORIES = 3;
 
 export type PrefCategory = {
@@ -153,10 +152,6 @@ export function matchedCategories(destination: Destination, selectedIds: string[
 
 export type Recommendation = { destination: Destination; matches: PrefCategory[] };
 
-/**
- * Destinasi yang cocok dengan preferensi: yang cocok paling banyak kategori lebih dulu,
- * lalu rating tertinggi.
- */
 export function recommend(
     all: Destination[],
     selectedIds: string[],

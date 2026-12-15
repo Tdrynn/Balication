@@ -11,17 +11,14 @@ type Props = {
     visible: boolean;
     onClose: () => void;
     name: string;
-    /** id avatar yang sedang dipakai ('' = huruf pertama nama) */
     current: string;
     onSave: (avatarId: string) => void;
 };
 
 const TILE = 64;
 
-/** Dialog pilih foto profil dari gambar bawaan aplikasi. */
 export function AvatarDialog({ visible, onClose, name, current, onSave }: Props) {
     const { t } = useLanguage();
-    // null = belum memilih apa pun di dialog ini; tampilkan pilihan yang sedang dipakai
     const [draft, setDraft] = useState<string | null>(null);
     const selected = draft ?? current;
 
@@ -30,7 +27,6 @@ export function AvatarDialog({ visible, onClose, name, current, onSave }: Props)
         onClose();
     };
 
-    // '' mewakili "pakai huruf pertama nama"
     const options = ['', ...AVATAR_PRESETS.map((a) => a.id)];
 
     return (

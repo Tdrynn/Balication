@@ -1,9 +1,3 @@
-/**
- * Skeleton loading: kerangka abu-abu berdenyut yang menggantikan spinner.
- * Satu animasi dipakai bersama semua blok di dalam <Pulse>.
- *
- * Tempat: src/components/skeleton.tsx
- */
 import { useEffect, useState, type ReactNode } from 'react';
 import { Animated, Easing, StyleSheet, View, type DimensionValue, type StyleProp, type ViewStyle } from 'react-native';
 
@@ -11,7 +5,6 @@ import { SIDE } from '@/components/home/home-theme';
 
 const BONE = '#D3E6E2';
 
-/** Pembungkus yang membuat isinya berdenyut (opacity naik-turun). */
 export function Pulse({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
   const [opacity] = useState(() => new Animated.Value(0.5));
 
@@ -27,14 +20,12 @@ export function Pulse({ children, style }: { children: ReactNode; style?: StyleP
   }, [opacity]);
 
   return (
-    // Disembunyikan dari pembaca layar: hanya hiasan sementara
     <Animated.View style={[style, { opacity }]} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
       {children}
     </Animated.View>
   );
 }
 
-/** Satu blok kerangka. */
 export function Bone({
   width = '100%',
   height = 12,
@@ -49,7 +40,6 @@ export function Bone({
   return <View style={[{ width, height, borderRadius: radius, backgroundColor: BONE }, style]} />;
 }
 
-/** Kerangka kartu hasil (ukuran sama dengan ResultCard: gambar 92, kartu bergaris). */
 export function ResultCardSkeleton() {
   return (
     <View style={styles.card}>
@@ -64,7 +54,6 @@ export function ResultCardSkeleton() {
   );
 }
 
-/** Daftar kartu kerangka. */
 export function ResultListSkeleton({ count = 6, paddingHorizontal = SIDE }: { count?: number; paddingHorizontal?: number }) {
   return (
     <Pulse style={{ paddingHorizontal, paddingTop: 12, gap: 12 }}>
@@ -75,7 +64,6 @@ export function ResultListSkeleton({ count = 6, paddingHorizontal = SIDE }: { co
   );
 }
 
-/** Kerangka halaman detail: foto besar + judul + deskripsi. */
 export function DetailSkeleton({ heroHeight = 300 }: { heroHeight?: number }) {
   return (
     <Pulse style={styles.detail}>

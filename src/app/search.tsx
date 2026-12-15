@@ -90,13 +90,11 @@ export default function SearchScreen() {
   const [priceId, setPriceId] = useState(ANY);
   const [ratingId, setRatingId] = useState(ANY);
   const [sheet, setSheet] = useState<SheetName>(null);
-  // Panel filter disembunyikan dulu supaya layar tidak ramai; lencana menunjukkan filter aktif
   const [filtersOpen, setFiltersOpen] = useState(false);
 
   const destinations = useRemote(fetchDestinations);
   const all = destinations.data ?? [];
 
-  // Pilihan kategori diambil dari data yang ada
   const categoryLabels = categoryLabelMap(all, language);
   const categoryOptions: Option[] = [
     { id: ANY, label: t('filter.anyCategory') },
@@ -114,7 +112,6 @@ export default function SearchScreen() {
   const labelOf = (options: Option[], id: string, fallback: string) =>
     id === ANY ? fallback : (options.find((o) => o.id === id)?.label ?? fallback);
 
-  // Saring data
   const text = query.trim().toLowerCase();
   const price = PRICE_OPTIONS.find((o) => o.id === priceId) ?? PRICE_OPTIONS[0];
   const minRating = RATING_OPTIONS.find((o) => o.id === ratingId)?.min ?? 0;
@@ -198,7 +195,6 @@ export default function SearchScreen() {
     <View style={styles.root}>
       <StatusBar style="dark" />
 
-      {/* Bagian atas: judul, kolom cari, filter */}
       <View style={[styles.top, { paddingTop: insets.top + 8 }]}>
         <View style={styles.titleRow}>
           <Pressable
@@ -236,7 +232,6 @@ export default function SearchScreen() {
           ) : null}
         </View>
 
-        {/* Tombol Filter: menampilkan / menyembunyikan panel di bawahnya */}
         <FilterToggle
           open={filtersOpen}
           onToggle={toggleFilters}
@@ -252,7 +247,6 @@ export default function SearchScreen() {
 
         {filtersOpen ? (
           <>
-            {/* Jenis */}
             <ScrollView
               horizontal
               showsHorizontalScrollIndicator={false}
@@ -277,7 +271,6 @@ export default function SearchScreen() {
               })}
             </ScrollView>
 
-            {/* Filter */}
             <ScrollView
               horizontal
               showsHorizontalScrollIndicator={false}
@@ -309,7 +302,6 @@ export default function SearchScreen() {
         ) : null}
       </View>
 
-      {/* Hasil */}
       {destinations.loading && !destinations.data ? (
         <ResultListSkeleton />
       ) : destinations.error && !destinations.data ? (

@@ -1,14 +1,6 @@
-/**
- * Logika tiga langkah menyusun itinerary: 1) penginapan  2) destinasi  3) tempat makan.
- * Tempat: src/lib/trip-steps.ts
- *
- * Urutannya sengaja begitu: penginapan menjadi titik awal/akhir tiap hari, jadi dipilih lebih dulu agar daftar
- * destinasi bisa diurutkan menurut jarak dari penginapan; tempat makan dipilih terakhir karena paling pas
- * dekat tempat yang dikunjungi.
- */
 import type { Destination } from '@/lib/destinations';
 import {
-    BUDGET_OPTIONS,
+    clampBudget,
     candidates,
     geoOf,
     stopCost,
@@ -16,9 +8,7 @@ import {
 } from '@/lib/itinerary';
 import { haversineKm, isDining, leg } from '@/lib/trip-planner';
 
-/** Tempat yang lebih jauh dari ini (menit) dari penginapan tidak dipilih otomatis. */
 export const MAX_AUTO_MINUTES_FROM_STAY = 90;
-/** Tempat makan pilihan otomatis harus sedekat ini (menit) dari salah satu destinasi terpilih. */
 export const MAX_AUTO_MINUTES_FOR_MEAL = 30;
 
 const byRating = (a: Destination, b: Destination) => b.rating - a.rating;
@@ -28,7 +18,6 @@ function inRegion(d: Destination, draft: TripDraft): boolean {
     return d.regencyId ? draft.regencyIds.includes(d.regencyId) : false;
 }
 
-/** Wilayah dipatuhi; jika tidak ada yang cocok, tampilkan semua supaya layar tidak kosong. */
 function regionOrAll(list: Destination[], draft: TripDraft): Destination[] {
     const inside = list.filter((d) => inRegion(d, draft));
     return (inside.length > 0 ? inside : list).sort(byRating);
@@ -40,21 +29,14 @@ export const stayCandidates = (all: Destination[], draft: TripDraft): Destinatio
 export const diningCandidates = (all: Destination[], draft: TripDraft): Destination[] =>
     regionOrAll(all.filter(isDining), draft);
 
-/** Destinasi dan aktivitas (tanpa penginapan dan tempat makan), mengikuti kategori dan wilayah dari formulir. */
 export const destinationCandidates = (all: Destination[], draft: TripDraft): Destination[] =>
     candidates(all, draft).filter((d) => d.kind !== 'Accommodation' && !isDining(d));
 
-// ---------------------------------------------------------------------------
-// Jarak
-// ---------------------------------------------------------------------------
-
-/** Perkiraan menit berkendara; null bila koordinat tidak ada. */
 export function minutesBetween(a: Destination, b: Destination): number | null {
     if (!geoOf(a) || !geoOf(b)) return null;
     return leg(a, b, geoOf).minutes;
 }
 
-/** Menit ke tempat terdekat di `anchors`; null bila tidak ada pembanding. */
 export function nearestMinutes(d: Destination, anchors: Destination[]): number | null {
     let best: number | null = null;
     for (const a of anchors) {
@@ -66,7 +48,6 @@ export function nearestMinutes(d: Destination, anchors: Destination[]): number |
 
 export type SortMode = 'rating' | 'near';
 
-/** 'near': yang terdekat dari `anchors` dulu (tanpa koordinat di akhir); 'rating': rating tertinggi dulu. */
 export function sortBy(list: Destination[], mode: SortMode, anchors: Destination[]): Destination[] {
     if (mode === 'rating' || anchors.length === 0) return [...list].sort(byRating);
     const cache = new Map<string, number>();
@@ -77,24 +58,18 @@ export function sortBy(list: Destination[], mode: SortMode, anchors: Destination
     return [...list].sort((a, b) => dist(a) - dist(b) || b.rating - a.rating);
 }
 
-// ---------------------------------------------------------------------------
-// Pilihan awal (sudah tercentang) tiap langkah
-// ---------------------------------------------------------------------------
-
 const budgetPerPerson = (draft: TripDraft) =>
-    BUDGET_OPTIONS.find((b) => b.id === draft.budgetId)?.max ?? Number.POSITIVE_INFINITY;
+    clampBudget(draft.budget);
 const nightsOf = (draft: TripDraft) => Math.max(1, draft.days - 1);
 const travelersOf = (draft: TripDraft) => Math.max(1, draft.travelers);
 const perPerson = (d: Destination, draft: TripDraft) =>
     stopCost(d, travelersOf(draft), nightsOf(draft)) / travelersOf(draft);
 
-/** Penginapan berating tertinggi yang biayanya tidak melebihi separuh anggaran. */
 export function preselectStay(list: Destination[], draft: TripDraft): string | null {
     const cap = budgetPerPerson(draft) / 2;
     return list.find((d) => perPerson(d, draft) <= cap)?.id ?? null;
 }
 
-/** Sisa anggaran per orang setelah penginapan. */
 export function budgetLeft(all: Destination[], draft: TripDraft, chosenIds: string[]): number {
     const spent = all
         .filter((d) => chosenIds.includes(d.id))
@@ -102,10 +77,6 @@ export function budgetLeft(all: Destination[], draft: TripDraft, chosenIds: stri
     return budgetPerPerson(draft) - spent;
 }
 
-/**
- * Destinasi berating tertinggi sampai anggaran habis. Yang dekat penginapan didahulukan; yang jauh hanya dipakai
- * bila yang dekat kurang dari 2.
- */
 export function preselectDestinations(
     list: Destination[],
     draft: TripDraft,
@@ -131,7 +102,6 @@ export function preselectDestinations(
     return chosen;
 }
 
-/** Satu tempat makan per hari: berating tertinggi yang dekat destinasi terpilih dan masih muat anggaran. */
 export function preselectDining(
     list: Destination[],
     draft: TripDraft,
@@ -154,7 +124,6 @@ export function preselectDining(
     return chosen;
 }
 
-/** Hanya untuk uji/diagnosa: jarak garis lurus (km) antar dua tempat. */
 export const straightKm = (a: Destination, b: Destination): number | null => {
     const pa = geoOf(a);
     const pb = geoOf(b);

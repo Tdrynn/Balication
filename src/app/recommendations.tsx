@@ -14,7 +14,6 @@ import { fetchDestinations } from '@/lib/destinations';
 import { findCategory, recommend } from '@/lib/preference-categories';
 import { useWishlist } from '@/lib/wishlist-store';
 
-/** Semua destinasi yang cocok dengan preferensi pengguna (dibuka dari "Show all" di Home). */
 export default function RecommendationsScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();

@@ -1,22 +1,37 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import type { ComponentProps } from 'react';
+import { useState, type ComponentProps } from 'react';
 import { Image, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Defs, LinearGradient, Rect, Stop as GradientStop } from 'react-native-svg';
 
 import { Cover } from '@/components/destination/cover';
+import { AddDaysSheet, type AddDaysChoice } from '@/components/itinerary/add-days-sheet';
+import { DaySummary } from '@/components/itinerary/day-summary';
+import { StopDuration } from '@/components/itinerary/stop-duration';
 import { HOME, SIDE } from '@/components/home/home-theme';
 import { useLanguage } from '@/context/language';
 import { localize, shortPrice, type Destination } from '@/lib/destinations';
-import { formatKm, getVehicle, isDining, vehiclesNeeded } from '@/lib/trip-planner';
+import {
+  dayEndMinutes,
+  dayFits,
+  dayTotalMinutes,
+  dayWindowOf,
+  formatKm,
+  getVehicle,
+  isDining,
+  setStopDuration,
+  vehiclesNeeded,
+} from '@/lib/trip-planner';
 import type { TranslationKey } from '@/lib/translations';
 import {
   formatClock,
   formatDuration,
   resetTripDraft,
+  setTripDraft,
+  stayOf,
   stopCost,
+  updateItinerary,
   useItinerary,
   type Day,
   type Itinerary,
@@ -48,7 +63,7 @@ function openMap(d: Destination) {
       : encodeURIComponent(`${d.name} ${d.area} Bali`);
   const url = d.mapsUrl ?? `https://www.google.com/maps/search/?api=1&query=${query}`;
   Linking.openURL(url).catch(() => {
-    
+
   });
 }
 
@@ -179,6 +194,12 @@ function StopCard({
 
       <View style={styles.stopSide}>
         <View style={styles.row}>
+          <Ionicons name="hourglass-outline" size={12} color={HOME.primary} />
+          <Text style={[styles.sideText, styles.sideStrong]} numberOfLines={1}>
+            {formatDuration(stop.duration, language)}
+          </Text>
+        </View>
+        <View style={styles.row}>
           <Ionicons name="time-outline" size={12} color={HOME.body} />
           <Text style={styles.sideText} numberOfLines={1}>
             {d.hours}
@@ -204,7 +225,6 @@ function StopCard({
   );
 }
 
-/** Baris perkiraan perjalanan antar dua tempat (di jalur waktu yang sama). */
 function TravelRow({ label, withLine, icon }: { label: string; withLine: boolean; icon: IconName }) {
   return (
     <View style={styles.timelineRow}>
@@ -220,18 +240,43 @@ function TravelRow({ label, withLine, icon }: { label: string; withLine: boolean
   );
 }
 
+function EdgeRow({ time, label, position, icon }: { time: string; label: string; position: 'start' | 'end'; icon: IconName }) {
+  return (
+    <View style={styles.timelineRow}>
+      <Text style={styles.time}>{time}</Text>
+      <View style={styles.dotCol}>
+        <View style={[styles.line, position === 'start' ? { top: 14 } : { bottom: undefined, height: 14 }]} />
+        <View style={styles.edgeDot}>
+          <Ionicons name={icon} size={10} color="#FFFFFF" />
+        </View>
+      </View>
+      <Text style={styles.edgeText} numberOfLines={1}>
+        {label}
+      </Text>
+    </View>
+  );
+}
+
 function DaySection({
   day,
   index,
   trip,
   onOpen,
+  onChange,
 }: {
   day: Day;
   index: number;
   trip: Itinerary;
   onOpen: (id: string) => void;
+  onChange: (next: Day) => void;
 }) {
   const { t, language } = useLanguage();
+  const [editing, setEditing] = useState(false);
+  const stay = stayOf(trip, day);
+  const w = dayWindowOf(day);
+  const fits = dayFits(day);
+  const total = dayTotalMinutes(day);
+  const icon = VEHICLE_ICON[getVehicle(trip.vehicleId).id];
 
   return (
     <View style={styles.day}>
@@ -239,18 +284,55 @@ function DaySection({
         <View style={styles.dayPill}>
           <Text style={styles.dayPillText}>{t('trip.dayLabel', { n: index + 1 })}</Text>
         </View>
-        <Ionicons name="location" size={18} color={HOME.dark} />
         <Text style={styles.dayTitle} numberOfLines={1}>
           {day.title}
         </Text>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={editing ? t('itin.editDone') : t('itin.edit')}
+          onPress={() => setEditing((v) => !v)}
+          hitSlop={8}
+          style={[styles.editBtn, editing && styles.editBtnOn]}
+        >
+          <Ionicons name={editing ? 'checkmark' : 'create-outline'} size={16} color={editing ? '#FFFFFF' : HOME.title} />
+        </Pressable>
       </View>
+
+      <View style={styles.metaRow}>
+        <View style={[styles.metaChip, !fits && styles.metaChipBad]}>
+          <Ionicons name="time" size={13} color={fits ? HOME.primary : HOME.error} />
+          <Text style={[styles.metaText, !fits && { color: HOME.error }]}>
+            {t('itin.dayTotal', { time: formatDuration(total, language) })}
+          </Text>
+        </View>
+        <Text style={styles.metaRange}>
+          {formatClock(w.depart, language)} – {formatClock(dayEndMinutes(day), language)}
+        </Text>
+      </View>
+
+      {editing ? (
+        <View style={styles.editPanel}>
+          <DaySummary day={day} onChange={onChange} />
+        </View>
+      ) : !fits ? (
+        <Text style={styles.badNote}>{t('itin.tooLong')}</Text>
+      ) : null}
+
+      {stay ? (
+        <EdgeRow
+          position="start"
+          icon="bed"
+          time={formatClock(w.depart, language)}
+          label={t('itin.leaveFrom', { name: stay.name })}
+        />
+      ) : null}
 
       {day.stops.map((stop, i) => (
         <View key={`${stop.destination.id}-${i}`}>
           {stop.travelMinutes ? (
             <TravelRow
-              icon={VEHICLE_ICON[getVehicle(trip.vehicleId).id]}
-              withLine={i > 0}
+              icon={icon}
+              withLine
               label={t(i === 0 ? 'trip.travelFromStay' : 'trip.travel', {
                 time: formatDuration(stop.travelMinutes, language),
                 km: formatKm(stop.travelKm ?? 0),
@@ -260,21 +342,18 @@ function DaySection({
           <View style={styles.timelineRow}>
             <Text style={styles.time}>{formatClock(stop.start, language)}</Text>
 
-            {/* Garis waktu: garis penuh per baris supaya tersambung, titik di bagian atas */}
             <View style={styles.dotCol}>
-              <View
-                style={[
-                  styles.line,
-                  i === 0 && { top: 12 },
-                  // baris terakhir: garis berhenti di titik, tidak memanjang ke bawah
-                  i === day.stops.length - 1 && { bottom: undefined, height: i === 0 ? 0 : 12 },
-                ]}
-              />
+              <View style={[styles.line, !stay && i === 0 && { top: 12 }, !stay && i === day.stops.length - 1 && { bottom: undefined, height: i === 0 ? 0 : 12 }]} />
               <View style={styles.dot} />
             </View>
 
             <View style={styles.stopWrap}>
               <StopCard stop={stop} trip={trip} onPress={() => onOpen(stop.destination.id)} />
+              {editing ? (
+                <View style={styles.durationPanel}>
+                  <StopDuration stop={stop} onChange={(m) => onChange(setStopDuration(day, i, m))} />
+                </View>
+              ) : null}
             </View>
           </View>
         </View>
@@ -282,24 +361,56 @@ function DaySection({
 
       {day.returnMinutes ? (
         <TravelRow
-          icon={VEHICLE_ICON[getVehicle(trip.vehicleId).id]}
-          withLine={false}
+          icon={icon}
+          withLine={Boolean(stay)}
           label={t('trip.travelBack', {
             time: formatDuration(day.returnMinutes, language),
             km: formatKm(day.returnKm ?? 0),
           })}
         />
       ) : null}
+
+      {stay ? (
+        <EdgeRow
+          position="end"
+          icon="bed"
+          time={formatClock(dayEndMinutes(day), language)}
+          label={t('itin.backAt', { name: stay.name })}
+        />
+      ) : null}
     </View>
   );
 }
 
-/** Tab Itinerary: belum ada rencana -> ajakan menyusun; sudah ada -> jadwal per hari. */
 export default function ItineraryScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { t } = useLanguage();
   const trip = useItinerary();
+  const [adding, setAdding] = useState(false);
+
+  const replaceDay = (index: number, next: Day) => {
+    if (!trip) return;
+    updateItinerary({ ...trip, days: trip.days.map((d, k) => (k === index ? next : d)) });
+  };
+
+  // Mulai alur perencanaan untuk hari tambahan. Langkah terakhir alur memanggil finishTrip(...)
+  // (lihat PANDUAN) sehingga hari baru ditambahkan di bawah hari yang ada.
+  const startExtend = (choice: AddDaysChoice) => {
+    if (!trip) return;
+    setAdding(false);
+    resetTripDraft();
+    setTripDraft({
+      extend: true,
+      moveStay: choice.move,
+      days: choice.days,
+      travelers: trip.travelers,
+      vehicleId: trip.vehicleId,
+      departMinutes: choice.depart,
+      returnMinutes: choice.end,
+    });
+    router.push('/trip-preferences');
+  };
 
   const plan = () => {
     resetTripDraft();
@@ -364,10 +475,29 @@ export default function ItineraryScreen() {
             </View>
 
             {trip.days.map((day, index) => (
-              <DaySection key={index} day={day} index={index} trip={trip} onOpen={open} />
+              <DaySection
+                key={index}
+                day={day}
+                index={index}
+                trip={trip}
+                onOpen={open}
+                onChange={(next) => replaceDay(index, next)}
+              />
             ))}
 
             <View style={styles.pad}>
+              {trip.days.length < 21 ? (
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => setAdding(true)}
+                  style={({ pressed }) => [styles.addDays, pressed && styles.pressed]}
+                >
+                  <Ionicons name="add-circle" size={20} color="#FFFFFF" />
+                  <Text style={styles.addDaysText}>{t('itin.addDays')}</Text>
+                </Pressable>
+              ) : (
+                <Text style={styles.badNote}>{t('itin.max')}</Text>
+              )}
               <Pressable
                 accessibilityRole="button"
                 onPress={plan}
@@ -380,6 +510,16 @@ export default function ItineraryScreen() {
           </>
         )}
       </ScrollView>
+
+      {trip ? (
+        <AddDaysSheet
+          visible={adding}
+          onClose={() => setAdding(false)}
+          currentDays={trip.days.length}
+          stayName={stayOf(trip, trip.days[trip.days.length - 1])?.name ?? trip.stay?.name}
+          onConfirm={startExtend}
+        />
+      ) : null}
     </View>
   );
 }
@@ -506,8 +646,8 @@ const styles = StyleSheet.create({
   dayHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    marginBottom: 10,
+    gap: 10,
+    marginBottom: 8,
   },
   dayPill: {
     paddingHorizontal: 16,
@@ -537,8 +677,9 @@ const styles = StyleSheet.create({
     width: TIME_W,
     marginTop: 2,
     color: HOME.title,
-    fontSize: 11,
-    fontWeight: '700',
+    fontSize: 12,
+    fontWeight: '800',
+    fontVariant: ['tabular-nums'],
   },
   dotCol: {
     width: DOT_COL,
@@ -591,7 +732,7 @@ const styles = StyleSheet.create({
   },
   pillText: {
     color: HOME.body,
-    fontSize: 9,
+    fontSize: 10,
   },
   row: {
     flexDirection: 'row',
@@ -601,7 +742,7 @@ const styles = StyleSheet.create({
   stopArea: {
     flexShrink: 1,
     color: HOME.body,
-    fontSize: 10,
+    fontSize: 11,
   },
   stopSide: {
     width: 84,
@@ -613,7 +754,11 @@ const styles = StyleSheet.create({
   sideText: {
     flexShrink: 1,
     color: HOME.body,
-    fontSize: 10,
+    fontSize: 11,
+  },
+  sideStrong: {
+    color: HOME.title,
+    fontWeight: '800',
   },
   mapButton: {
     flexDirection: 'row',
@@ -630,7 +775,7 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   again: {
-    marginTop: 24,
+    marginTop: 12,
     height: 48,
     borderRadius: 24,
     borderWidth: 1.5,
@@ -655,7 +800,97 @@ const styles = StyleSheet.create({
   travelText: {
     flexShrink: 1,
     color: HOME.body,
-    fontSize: 11,
+    fontSize: 12,
+  },
+  metaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 12,
+  },
+  metaChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    height: 26,
+    borderRadius: 13,
+    backgroundColor: '#D7ECE8',
+  },
+  metaChipBad: {
+    backgroundColor: '#FBE3E6',
+  },
+  metaText: {
+    color: HOME.title,
+    fontSize: 12,
+    fontWeight: '800',
+  },
+  metaRange: {
+    color: HOME.body,
+    fontSize: 12,
+    fontVariant: ['tabular-nums'],
+  },
+  editBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    borderWidth: 1.5,
+    borderColor: HOME.border,
+    backgroundColor: HOME.card,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  editBtnOn: {
+    backgroundColor: HOME.primary,
+    borderColor: HOME.primary,
+  },
+  editPanel: {
+    marginBottom: 12,
+  },
+  durationPanel: {
+    marginTop: 6,
+    paddingHorizontal: 12,
+    borderRadius: 12,
+    backgroundColor: HOME.card,
+    borderWidth: 1,
+    borderColor: HOME.border,
+  },
+  badNote: {
+    color: HOME.error,
+    fontSize: 12,
+    fontWeight: '700',
+    marginBottom: 10,
+  },
+  edgeDot: {
+    marginTop: 4,
+    width: 14,
+    height: 14,
+    borderRadius: 7,
+    backgroundColor: HOME.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  edgeText: {
+    flex: 1,
+    marginTop: 2,
+    color: HOME.title,
+    fontSize: 12.5,
+    fontWeight: '700',
+  },
+  addDays: {
+    marginTop: 24,
+    height: 50,
+    borderRadius: 25,
+    backgroundColor: HOME.dark,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  addDaysText: {
+    color: '#FFFFFF',
+    fontSize: 15,
+    fontWeight: '800',
   },
   noteRow: {
     flexDirection: 'row',

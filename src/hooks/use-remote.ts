@@ -4,14 +4,9 @@ export type Remote<T> = {
     data: T | null;
     loading: boolean;
     error: string | null;
-    /** muat ulang data */
     reload: () => void;
 };
 
-/**
- * Memuat data dari fungsi `loader` saat layar tampil, lengkap dengan status
- * loading dan error. `loader` harus fungsi tetap (didefinisikan di luar komponen).
- */
 export function useRemote<T>(loader: (signal: AbortSignal) => Promise<T>): Remote<T> {
     const [state, setState] = useState<{
         data: T | null;
@@ -23,7 +18,6 @@ export function useRemote<T>(loader: (signal: AbortSignal) => Promise<T>): Remot
     useEffect(() => {
         const controller = new AbortController();
 
-        // Loader berganti (misalnya kabupaten dipilih ulang): tampilkan status memuat lagi.
         setState((s) => (s.loading ? s : { ...s, loading: true, error: null }));
 
         loader(controller.signal)
@@ -37,7 +31,6 @@ export function useRemote<T>(loader: (signal: AbortSignal) => Promise<T>): Remot
                 }));
             });
 
-        // Dibatalkan otomatis jika layar ditutup atau dimuat ulang
         return () => controller.abort();
     }, [loader, attempt]);
 
