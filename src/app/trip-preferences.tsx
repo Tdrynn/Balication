@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
+import { useRouter, type Href } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -12,7 +12,6 @@ import { useLanguage } from '@/context/language';
 import { usePreferences } from '@/context/preferences';
 import { errorHaptic } from '@/lib/feedback';
 import {
-    DEFAULT_BUDGET,
     DURATION_OPTIONS,
     MIN_BUDGET,
     TRAVELER_OPTIONS,
@@ -36,7 +35,7 @@ export default function TripPreferencesScreen() {
     );
     const [regencyIds, setRegencyIds] = useState<string[]>(draft.regencyIds);
     const [budget, setBudget] = useState(draft.budget);
-    const [budgetText, setBudgetText] = useState(draft.budget > 0 ? draft.budget.toLocaleString('id-ID') : '');
+    const [budgetText, setBudgetText] = useState('');
     const [days, setDays] = useState(draft.days);
     const [travelers, setTravelers] = useState(draft.travelers);
     const [sheet, setSheet] = useState<'location' | 'duration' | 'travelers' | null>(null);
@@ -45,7 +44,7 @@ export default function TripPreferencesScreen() {
     const toggle = <T,>(list: T[], item: T) =>
         list.includes(item) ? list.filter((x) => x !== item) : [...list, item];
 
-    const budgetOk = budget >= MIN_BUDGET;
+    const budgetOk = budget;
     const ready = categories.length > 0 && budgetOk && days > 0 && travelers > 0;
 
     const onBudgetChange = (text: string) => {
@@ -76,8 +75,9 @@ export default function TripPreferencesScreen() {
             setShowError(true);
             return;
         }
-        setTripDraft({ categories, regencyIds, budget, days, travelers, selectedIds: [] });
-        router.push('/trip-recommendations');
+        const skipStay = draft.extend && !draft.moveStay;
+        setTripDraft({ categories, regencyIds, budget, days, travelers, selectedIds: [], ...(skipStay ? { destinationIds: [] } : {}) });
+        router.push((skipStay ? '/trip-destinations' : '/trip-recommendations') as Href);
     };
 
     return (

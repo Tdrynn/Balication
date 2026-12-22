@@ -1,4 +1,3 @@
-/** Tempat: src/app/change-email.tsx  (rute: /change-email; dibuka dari tombol "Ubah email" di dialog Akun) */
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 
@@ -63,7 +62,6 @@ export default function ChangeEmailScreen() {
         });
     };
 
-    // Keluar lalu kembali ke onboarding; data akun di aplikasi masih memuat email lama.
     const backToStart = async () => {
         await signOut();
         await reset();

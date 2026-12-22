@@ -1,11 +1,3 @@
-/**
- * Pertanyaan saat menambah hari: pindah akomodasi atau tidak.
- * Tempat: src/components/itinerary/move-stay-choice.tsx
- *
- * "Ya"    -> arahkan user ke pilih kabupaten -> pilih akomodasi -> pilih tempat (alur 3 langkah yang ada),
- *            lalu extendItinerary(...) dengan akomodasi baru di `selected`.
- * "Tidak" -> langsung ke pilih tempat; extendItinerary(...) tanpa akomodasi baru memakai akomodasi hari terakhir.
- */
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { HOME } from '@/components/home/home-theme';

@@ -1,8 +1,3 @@
-/**
- * Alur reset password 4 layar dalam satu komponen: email -> kode OTP -> password baru -> selesai.
- * Dipakai oleh "Lupa password" (email diketik) dan "Reset password" di Profil (email dikunci ke email akun).
- * Tempat: src/components/auth/reset-password-flow.tsx
- */
 import { useState } from 'react';
 
 import { AuthScreen, Field, LinkButton, OTP_LENGTH, OtpInput, PrimaryButton, SuccessView, useCountdown } from '@/components/auth/auth-kit';
@@ -10,11 +5,10 @@ import { useLanguage } from '@/context/language';
 import { errorText, forgotPassword, resetPassword, verifyResetCode } from '@/lib/password-api';
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const RESEND_SECONDS = 60; // sama dengan batas server (1 permintaan per menit per email)
-const TICKET_MS = 9 * 60 * 1000; // tiket server berlaku 10 menit; app berhenti sedikit lebih awal
+const RESEND_SECONDS = 60;
+const TICKET_MS = 9 * 60 * 1000;
 
 type Props = {
-    /** Diisi = email dikunci (mis. email akun yang sedang login). Kosong = pengguna mengetik sendiri. */
     lockedEmail?: string;
     title: string;
     onExit: () => void;
@@ -91,7 +85,7 @@ export function ResetPasswordFlow({ lockedEmail, title, onExit, finishLabel, onF
     const onCodeChange = (value: string) => {
         setCode(value);
         if (error) setError(null);
-        if (value.length === OTP_LENGTH) verify(value); // otomatis diperiksa begitu lengkap
+        if (value.length === OTP_LENGTH) verify(value);
     };
 
     const submit = () => {

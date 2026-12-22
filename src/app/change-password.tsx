@@ -1,7 +1,3 @@
-/**
- * Tempat: src/app/change-password.tsx  (rute: /change-password; baris "Reset password" di Profil)
- * Kode OTP selalu dikirim ke email akun yang sedang digunakan (tidak bisa diubah di layar ini).
- */
 import { useRouter } from 'expo-router';
 
 import { ResetPasswordFlow } from '@/components/auth/reset-password-flow';

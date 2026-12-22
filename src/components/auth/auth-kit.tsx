@@ -1,8 +1,3 @@
-/**
- * Komponen bersama layar Lupa password, Ubah email, dan Ubah password.
- * Hanya memakai Animated bawaan React Native (tanpa paket tambahan).
- * Tempat: src/components/auth/auth-kit.tsx
- */
 import { Ionicons } from '@expo/vector-icons';
 import { StatusBar } from 'expo-status-bar';
 import {
@@ -35,14 +30,8 @@ import { errorHaptic } from '@/lib/feedback';
 
 type IconName = ComponentProps<typeof Ionicons>['name'];
 
-/** Panjang kode OTP; samakan dengan "Email OTP Length" di Supabase (proyek ini 8). */
 export const OTP_LENGTH = 6;
 
-/* ------------------------------------------------------------------ */
-/* Animasi kecil                                                       */
-/* ------------------------------------------------------------------ */
-
-/** Muncul pelan dari bawah. Diulang setiap `key` berubah (mis. pindah langkah). */
 function useEnter(key: string, delay = 0) {
     const v = useRef(new Animated.Value(0)).current;
     useEffect(() => {
@@ -61,7 +50,6 @@ function useEnter(key: string, delay = 0) {
     };
 }
 
-/** Getar kiri-kanan, dipakai saat ada kesalahan. */
 function useShake() {
     const x = useRef(new Animated.Value(0)).current;
     const shake = useCallback(() => {
@@ -76,7 +64,6 @@ function useShake() {
     return { style: { transform: [{ translateX: x }] }, shake };
 }
 
-/** Hitung mundur untuk tombol "kirim ulang". */
 export function useCountdown(seconds = 60) {
     const [left, setLeft] = useState(0);
     useEffect(() => {
@@ -87,21 +74,14 @@ export function useCountdown(seconds = 60) {
     return { left, start: () => setLeft(seconds) };
 }
 
-/* ------------------------------------------------------------------ */
-/* Kerangka layar                                                      */
-/* ------------------------------------------------------------------ */
-
 type ScreenProps = {
     title: string;
     subtitle?: string;
     icon: IconName;
     onBack: () => void;
     backLabel: string;
-    /** Indikator langkah di kanan atas. Sembunyikan dengan tidak mengisinya. */
     step?: { current: number; total: number; label: string };
-    /** Berubah setiap pindah langkah supaya isinya beranimasi lagi. */
     stepKey: string;
-    /** Teks kesalahan; kartu bergetar setiap kali nilai baru muncul. */
     error?: string | null;
     children: ReactNode;
 };
@@ -179,14 +159,9 @@ function StepProgress({ current, total, label }: { current: number; total: numbe
     );
 }
 
-/* ------------------------------------------------------------------ */
-/* Kolom isian                                                         */
-/* ------------------------------------------------------------------ */
-
 type FieldProps = TextInputProps & {
     label: string;
     icon: IconName;
-    /** Kolom password: tampil titik-titik dengan tombol mata. */
     secret?: boolean;
     showLabel?: string;
     hideLabel?: string;
@@ -226,10 +201,6 @@ export function Field({ label, icon, secret, showLabel, hideLabel, style: _style
     );
 }
 
-/* ------------------------------------------------------------------ */
-/* Kode OTP berkotak                                                   */
-/* ------------------------------------------------------------------ */
-
 export function OtpInput({
     value,
     onChange,
@@ -249,7 +220,6 @@ export function OtpInput({
     const caret = useRef(new Animated.Value(1)).current;
     const previous = useRef(value.length);
 
-    // kursor berkedip
     useEffect(() => {
         const loop = Animated.loop(
             Animated.sequence([
@@ -261,7 +231,6 @@ export function OtpInput({
         return () => loop.stop();
     }, [caret]);
 
-    // kotak yang baru terisi "membal" sedikit
     useEffect(() => {
         if (value.length > previous.current) {
             const box = pops[Math.min(value.length, length) - 1];
@@ -319,10 +288,6 @@ export function OtpInput({
     );
 }
 
-/* ------------------------------------------------------------------ */
-/* Tombol & elemen kecil                                               */
-/* ------------------------------------------------------------------ */
-
 export function PrimaryButton({ label, onPress, busy, disabled }: { label: string; onPress: () => void; busy?: boolean; disabled?: boolean }) {
     const scale = useRef(new Animated.Value(1)).current;
     const to = (v: number) => Animated.spring(scale, { toValue: v, friction: 7, tension: 200, useNativeDriver: true }).start();
@@ -352,7 +317,6 @@ export function LinkButton({ label, onPress, disabled }: { label: string; onPres
     );
 }
 
-/** Tampilan berhasil: lingkaran centang yang membal. */
 export function SuccessView({ message, buttonLabel, onPress }: { message: string; buttonLabel: string; onPress: () => void }) {
     const pop = useRef(new Animated.Value(0)).current;
     const text = useEnter('success', 220);

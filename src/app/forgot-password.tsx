@@ -1,4 +1,3 @@
-/** Tempat: src/app/forgot-password.tsx  (rute: /forgot-password; dibuka dari "Lupa password?" di halaman login) */
 import { useLocalSearchParams, useRouter } from 'expo-router';
 
 import { ResetPasswordFlow } from '@/components/auth/reset-password-flow';

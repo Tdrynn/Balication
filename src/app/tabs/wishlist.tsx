@@ -34,6 +34,8 @@ import { REGENCIES } from '@/lib/regencies';
 import { regencyLabel } from '@/lib/regency-label';
 import type { TranslationKey } from '@/lib/translations';
 import { useWishlist } from '@/lib/wishlist-store';
+import Animated from 'react-native-reanimated';
+import { ScrollFadeItem, useScrollFade } from '@/components/scroll-fade';
 
 type KindFilter = 'All' | Kind;
 type SheetName = 'category' | 'location' | 'price' | 'rating' | null;
@@ -81,6 +83,7 @@ export default function WishlistScreen() {
   const router = useRouter();
   const { t, language } = useLanguage();
   const wishlist = useWishlist();
+  const fade = useScrollFade(false, { start: insets.top + 24, end: NAV_SPACE - 30 });
 
   const [kind, setKind] = useState<KindFilter>('All');
   const [category, setCategory] = useState(ANY);
@@ -308,8 +311,11 @@ export default function WishlistScreen() {
           </View>
         </View>
       ) : (
-        <FlatList
+        <Animated.FlatList
           data={results}
+          onScroll={fade.onScroll}
+          scrollEventThrottle={16}
+          onLayout={fade.onLayout}
           keyExtractor={(item) => item.id}
           showsVerticalScrollIndicator={false}
           ListHeaderComponent={
@@ -343,20 +349,19 @@ export default function WishlistScreen() {
               </View>
             )
           }
-          ItemSeparatorComponent={() => <View style={styles.separator} />}
           contentContainerStyle={{
             paddingTop: insets.top + 12,
             paddingBottom: insets.bottom + NAV_SPACE,
           }}
           renderItem={({ item }) => (
-            <View style={styles.item}>
+            <ScrollFadeItem fade={fade} style={styles.item}>
               <ResultCard
                 destination={item}
                 wished
                 onPress={() => open(item.id)}
                 onToggleWish={() => remove(item)}
               />
-            </View>
+            </ScrollFadeItem>
           )}
         />
       )}
@@ -377,7 +382,7 @@ export default function WishlistScreen() {
         title={activeSheet?.title ?? ''}
         options={activeSheet?.options ?? []}
         selectedId={activeSheet?.selectedId ?? ANY}
-        onSelect={activeSheet?.onSelect ?? (() => {})}
+        onSelect={activeSheet?.onSelect ?? (() => { })}
         onClose={() => setSheet(null)}
       />
     </View>
@@ -482,12 +487,7 @@ const styles = StyleSheet.create({
   },
   item: {
     paddingHorizontal: SIDE,
-  },
-  separator: {
-    height: 12,
-  },
-  loader: {
-    marginTop: 60,
+    paddingBottom: 8,
   },
   state: {
     alignItems: 'center',

@@ -18,20 +18,17 @@ import { useLanguage } from '@/context/language';
 
 type TabBarProps = Parameters<NonNullable<ComponentProps<typeof Tabs>['tabBar']>>[0];
 
-// =============================================================================
-// WARNA. Nilai tema terang diukur dari video referensi.
-// =============================================================================
 const PALETTES = {
   light: {
-    glass: 'rgba(255, 255, 255, 0.86)', // badan bar
-    glassBorder: 'rgba(255, 255, 255, 0.95)', // tepi terang bar
-    outline: 'rgba(20, 50, 42, 0.07)', // garis tipis di luar bar
-    backing: 'rgba(248, 251, 250, 0.95)', // dasar lensa/pill (menutupi ikon hitam di bawahnya)
-    pillFill: 'rgba(118, 118, 128, 0.26)', // pill abu-abu saat diam
-    shade: '#5A6662', // bayangan lembut di dalam lensa
-    lensOutline: 'rgba(60, 72, 68, 0.22)', // garis tipis di tepi lensa
-    inactive: '#141818', // ikon + label tidak aktif
-    active: '#0070F0', // ikon + label aktif
+    glass: 'rgba(255, 255, 255, 0.86)',
+    glassBorder: 'rgba(255, 255, 255, 0.95)',
+    outline: 'rgba(20, 50, 42, 0.07)',
+    backing: 'rgba(248, 251, 250, 0.95)',
+    pillFill: 'rgba(118, 118, 128, 0.26)',
+    shade: '#5A6662',
+    lensOutline: 'rgba(60, 72, 68, 0.22)',
+    inactive: '#141818',
+    active: '#0070F0',
   },
   dark: {
     glass: 'rgba(44, 44, 46, 0.78)',
@@ -46,7 +43,7 @@ const PALETTES = {
   },
 };
 
-const C = PALETTES.light; // bar dikunci ke tema terang
+const C = PALETTES.light;
 
 const ICONS: Record<string, number> = {
   home: require('@/assets/images/tabIcons/home.png'),
@@ -56,23 +53,17 @@ const ICONS: Record<string, number> = {
   profile: require('@/assets/images/tabIcons/profile.png'),
 };
 
-// =============================================================================
-// GEOMETRI, semuanya diukur dari video (rasio terhadap lebar bar / tinggi bar)
-// =============================================================================
 const BAR_HEIGHT = 62;
 const BAR_RADIUS = BAR_HEIGHT / 2;
-const BAR_WIDTH_RATIO = 0.9; // lebar bar / lebar layar
-const SIDE_PAD_RATIO = 0.031; // jarak isi ke tepi bar / lebar bar
-const PILL_W_RATIO = 1.236; // lebar pill / lebar item
-const PILL_H_RATIO = 0.89; // tinggi pill / tinggi bar
+const BAR_WIDTH_RATIO = 0.9;
+const SIDE_PAD_RATIO = 0.031;
+const PILL_W_RATIO = 1.236;
+const PILL_H_RATIO = 0.89;
 
-const LENS_SX = 1.24; // lensa saat ditahan: lebar x pill
-const LENS_SY = 1.34; // lensa saat ditahan: tinggi x pill
-const BAR_POP = 1.045; // seluruh bar ikut membesar saat ditahan
+const LENS_SX = 1.24;
+const LENS_SY = 1.34;
+const BAR_POP = 1.045;
 
-// =============================================================================
-// ANIMASI (durasi diukur dari video, tanpa efek memantul)
-// =============================================================================
 const LENS_IN = { delay: 60, duration: 165, easing: Easing.bezier(0.5, 0, 0.15, 1) };
 const GLASS_IN = { duration: 90, easing: Easing.out(Easing.quad) };
 const LENS_OUT = { delay: 0, duration: 190, easing: Easing.out(Easing.cubic) };
@@ -81,9 +72,6 @@ const SLIDE = { duration: 220, easing: Easing.out(Easing.cubic) };
 
 const clamp = (v: number, min: number, max: number) => Math.min(Math.max(v, min), max);
 
-// -----------------------------------------------------------------------------
-// Isi tab (ikon + label), dipakai dua kali: lapisan hitam dan lapisan biru
-// -----------------------------------------------------------------------------
 type RowItem = { key: string; label: string; source?: number };
 
 function Row({
@@ -113,10 +101,6 @@ function Row({
   );
 }
 
-// -----------------------------------------------------------------------------
-// Dekorasi kaca di dalam lensa (SVG)
-// -----------------------------------------------------------------------------
-/** Bayangan lembut di tepi atas dan bawah bagian dalam lensa. */
 function LensShade({ w, h }: { w: number; h: number }) {
   return (
     <Svg width={w} height={h} style={StyleSheet.absoluteFill} pointerEvents="none">
@@ -136,7 +120,6 @@ function LensShade({ w, h }: { w: number; h: number }) {
   );
 }
 
-/** Tepi pill saat diam: cahaya putih di sisi kiri dan bawah. */
 function PillRim({ w, h }: { w: number; h: number }) {
   return (
     <Svg width={w} height={h} style={StyleSheet.absoluteFill} pointerEvents="none">
@@ -162,7 +145,6 @@ function PillRim({ w, h }: { w: number; h: number }) {
   );
 }
 
-/** Tepi lensa: garis tipis, cahaya putih, dan semburat warna pelangi di sudut. */
 function LensRim({ w, h }: { w: number; h: number }) {
   const rect = (inset: number) => ({
     x: inset,
@@ -191,9 +173,6 @@ function LensRim({ w, h }: { w: number; h: number }) {
   );
 }
 
-// -----------------------------------------------------------------------------
-// Tab bar
-// -----------------------------------------------------------------------------
 function GlassTabBar(props: TabBarProps) {
   const { state, descriptors } = props;
   const router = useRouter();
@@ -201,7 +180,6 @@ function GlassTabBar(props: TabBarProps) {
   const insets = useSafeAreaInsets();
   const [keyboardOpen, setKeyboardOpen] = useState(false);
 
-  // ---- ukuran ----
   const barWidth = width * BAR_WIDTH_RATIO;
   const sideGap = (width - barWidth) / 2;
   const bottom = insets.bottom + 16;
@@ -211,24 +189,20 @@ function GlassTabBar(props: TabBarProps) {
   const pillW = itemWidth * PILL_W_RATIO;
   const pillH = BAR_HEIGHT * PILL_H_RATIO;
   const pillTop = (BAR_HEIGHT - pillH) / 2;
-  const pillBase = sidePad + itemWidth / 2 - pillW / 2; // kiri pill untuk tab pertama
+  const pillBase = sidePad + itemWidth / 2 - pillW / 2;
   const maxX = (count - 1) * itemWidth;
 
-  // ---- nilai animasi ----
-  const [x] = useState(() => new Animated.Value(state.index * itemWidth)); // geser pill
-  const [lens] = useState(() => new Animated.Value(0)); // 0 = diam, 1 = lensa terangkat
-  const [glass] = useState(() => new Animated.Value(0)); // 0 = pill abu-abu, 1 = kaca bening
+  const [x] = useState(() => new Animated.Value(state.index * itemWidth));
+  const [lens] = useState(() => new Animated.Value(0));
+  const [glass] = useState(() => new Animated.Value(0));
 
   const lensSX = lens.interpolate({ inputRange: [0, 1], outputRange: [1, LENS_SX] });
   const lensSY = lens.interpolate({ inputRange: [0, 1], outputRange: [1, LENS_SY] });
-  // isi lensa diperbesar seragam sebesar LENS_SX: koreksi tinggi karena lensa lebih tinggi dari lebar
   const stageSY = lens.interpolate({ inputRange: [0, 1], outputRange: [1, LENS_SX / LENS_SY] });
   const barScale = lens.interpolate({ inputRange: [0, 1], outputRange: [1, BAR_POP] });
   const grayOpacity = glass.interpolate({ inputRange: [0, 1], outputRange: [1, 0] });
-  // lapisan biru selalu sejajar dengan bar, apa pun posisi lensa
   const stageShift = useMemo(() => Animated.multiply(Animated.add(x, pillBase), -1), [x, pillBase]);
 
-  // ---- navigasi ----
   const select = (index: number) => {
     const route = state.routes[index];
     if (!route || state.index === index) return;
@@ -248,7 +222,6 @@ function GlassTabBar(props: TabBarProps) {
     }
   };
 
-  // ---- animasi ----
   const hold = (on: boolean) => {
     lens.stopAnimation();
     glass.stopAnimation();
@@ -276,7 +249,7 @@ function GlassTabBar(props: TabBarProps) {
 
   useEffect(() => {
     snapTo(state.index);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    
   }, [state.index, itemWidth]);
 
   useEffect(() => {
@@ -288,7 +261,6 @@ function GlassTabBar(props: TabBarProps) {
     };
   }, []);
 
-  // ---- gesture: tekan, tahan, geser ----
   const latest = useRef({ itemWidth, sidePad, maxX, count, select, snapTo, hold, stateIndex: state.index });
   latest.current = { itemWidth, sidePad, maxX, count, select, snapTo, hold, stateIndex: state.index };
 
@@ -364,14 +336,11 @@ function GlassTabBar(props: TabBarProps) {
     <Animated.View
       style={[styles.bar, { left: sideGap, bottom, width: barWidth, transform: [{ scale: barScale }] }]}
     >
-      {/* Badan kaca bar */}
       <View pointerEvents="none" style={[styles.outline, { borderColor: C.outline }]} />
       <View pointerEvents="none" style={[styles.glass, { backgroundColor: C.glass, borderColor: C.glassBorder }]} />
 
-      {/* Lapisan hitam: semua tab */}
       <Row items={items} color={C.inactive} itemWidth={itemWidth} sidePad={sidePad} />
 
-      {/* Aksesibilitas: satu target per tab */}
       <View pointerEvents="none" style={[styles.row, { paddingHorizontal: sidePad }]}>
         {state.routes.map((route, index) => (
           <View
@@ -386,7 +355,6 @@ function GlassTabBar(props: TabBarProps) {
         ))}
       </View>
 
-      {/* Pill / lensa: memotong salinan biru dari isi bar */}
       <Animated.View
         pointerEvents="none"
         style={[
@@ -428,7 +396,6 @@ function GlassTabBar(props: TabBarProps) {
         </Animated.View>
       </Animated.View>
 
-      {/* Area sentuh: satu lapisan untuk tap + tahan + geser */}
       <View style={StyleSheet.absoluteFill} {...pan.panHandlers} />
     </Animated.View>
   );

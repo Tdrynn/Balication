@@ -8,11 +8,13 @@
     "scheme": "pbl5d2",
     "userInterfaceStyle": "light",
     "ios": {
-      "icon": "./assets/expo.icon"
+      "icon": "./assets/images/adaptive-icon.png",
+      "infoPlist": {}
     },
     "android": {
       "package": "com.balication.app",
       "adaptiveIcon": {
+        "foregroundImage": "./assets/images/adaptive-icon.png",
         "backgroundColor": "#E6F4FE"
       },
       "predictiveBackGestureEnabled": false
@@ -26,7 +28,7 @@
       [
         "expo-splash-screen",
         {
-          "image": "./assets/images/balication-splash.png",
+          "image": "./assets/images/splash-icon.png",
           "backgroundColor": "#DCEAF6",
           "imageWidth": 320,
           "resizeMode": "contain"
@@ -42,6 +44,16 @@
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
+    },
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "571f5cab-0f81-4553-b2b8-59c979f0ff8f"
+      }
     }
   }
 }

@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { HOME, SIDE } from '@/components/home/home-theme';
@@ -12,6 +12,8 @@ import { useRemote } from '@/hooks/use-remote';
 import { normalize, type Destination } from '@/lib/destinations';
 import { api } from '@/lib/http';
 import { useWishlist } from '@/lib/wishlist-store';
+import Animated from 'react-native-reanimated';
+import { ScrollFadeItem, useScrollFade } from '@/components/scroll-fade';
 
 async function fetchAllPopular(signal: AbortSignal): Promise<Destination[]> {
     const json = await api<unknown>('/destinations/popular?limit=50', { auth: false, signal });
@@ -29,6 +31,7 @@ export default function PopularScreen() {
     const { t } = useLanguage();
     const wishlist = useWishlist();
     const { data, loading, error, reload } = useRemote(fetchAllPopular);
+    const fade = useScrollFade();
 
     return (
         <View style={styles.root}>
@@ -60,8 +63,11 @@ export default function PopularScreen() {
                     </Pressable>
                 </View>
             ) : (
-                <FlatList
+                <Animated.FlatList
                     data={data}
+                    onScroll={fade.onScroll}
+                    scrollEventThrottle={16}
+                    onLayout={fade.onLayout}
                     keyExtractor={(item) => item.id}
                     showsVerticalScrollIndicator={false}
                     ListHeaderComponent={
@@ -70,17 +76,16 @@ export default function PopularScreen() {
                         </Text>
                     }
                     ListEmptyComponent={<Text style={styles.empty}>{t('home.popular.empty')}</Text>}
-                    ItemSeparatorComponent={() => <View style={styles.separator} />}
                     contentContainerStyle={{ paddingBottom: insets.bottom + 24 }}
                     renderItem={({ item }) => (
-                        <View style={styles.item}>
+                        <ScrollFadeItem fade={fade} style={styles.item}>
                             <ResultCard
                                 destination={item}
                                 wished={wishlist.has(item.id)}
                                 onPress={() => router.push({ pathname: '/destination/[id]', params: { id: item.id } })}
                                 onToggleWish={() => wishlist.toggle(item.id)}
                             />
-                        </View>
+                        </ScrollFadeItem>
                     )}
                 />
             )}
@@ -115,9 +120,7 @@ const styles = StyleSheet.create({
     },
     item: {
         paddingHorizontal: SIDE,
-    },
-    separator: {
-        height: 12,
+        paddingBottom: 8,
     },
     state: {
         alignItems: 'center',

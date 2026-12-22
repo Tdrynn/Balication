@@ -1,9 +1,3 @@
-/**
- * Atur lama di satu tempat (kelipatan 15 menit, minimal 30, maksimum sesuai jenis tempat).
- * Tempat: src/components/itinerary/stop-duration.tsx
- *
- *   <StopDuration stop={stop} onChange={(m) => replaceDay(index, setStopDuration(day, i, m))} />
- */
 import { TimeStepper } from '@/components/itinerary/time-stepper';
 import { useLanguage } from '@/context/language';
 import { formatDuration, type Stop } from '@/lib/itinerary';

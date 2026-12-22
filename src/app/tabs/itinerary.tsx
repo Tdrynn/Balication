@@ -1,33 +1,23 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useState, type ComponentProps } from 'react';
-import { Image, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useState, type ComponentProps } from 'react';
+import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Cover } from '@/components/destination/cover';
+import { HOME, SIDE } from '@/components/home/home-theme';
 import { AddDaysSheet, type AddDaysChoice } from '@/components/itinerary/add-days-sheet';
 import { DaySummary } from '@/components/itinerary/day-summary';
+import { NameDialog } from '@/components/itinerary/name-dialog';
 import { StopDuration } from '@/components/itinerary/stop-duration';
-import { HOME, SIDE } from '@/components/home/home-theme';
 import { useLanguage } from '@/context/language';
 import { localize, shortPrice, type Destination } from '@/lib/destinations';
-import {
-  dayEndMinutes,
-  dayFits,
-  dayTotalMinutes,
-  dayWindowOf,
-  formatKm,
-  getVehicle,
-  isDining,
-  setStopDuration,
-  vehiclesNeeded,
-} from '@/lib/trip-planner';
-import type { TranslationKey } from '@/lib/translations';
 import {
   formatClock,
   formatDuration,
   resetTripDraft,
+  saveCurrentItinerary,
   setTripDraft,
   stayOf,
   stopCost,
@@ -37,19 +27,25 @@ import {
   type Itinerary,
   type Stop,
 } from '@/lib/itinerary';
+import { LANGUAGES, type TranslationKey } from '@/lib/translations';
+import {
+  dayEndMinutes,
+  dayFits,
+  dayTotalMinutes,
+  dayWindowOf,
+  formatKm,
+  getVehicle,
+  isDining,
+  setStopDuration,
+} from '@/lib/trip-planner';
 
 const NAV_SPACE = 110;
-const TIME_W = 62;
-const DOT_COL = 22;
-const IMAGE_SIZE = 64;
+const DOT_COL = 20;
+const IMAGE_SIZE = 56;
+const MAX_DAYS = 21;
 
 type IconName = ComponentProps<typeof Ionicons>['name'];
 
-const VEHICLE_KEY: Record<string, TranslationKey> = {
-  car: 'vehicle.car',
-  motor: 'vehicle.motor',
-  taxi: 'vehicle.taxi',
-};
 const VEHICLE_ICON: Record<string, IconName> = {
   car: 'car-outline',
   motor: 'bicycle-outline',
@@ -58,64 +54,53 @@ const VEHICLE_ICON: Record<string, IconName> = {
 
 function openMap(d: Destination) {
   const query =
-    d.latitude != null && d.longitude != null
-      ? `${d.latitude},${d.longitude}`
-      : encodeURIComponent(`${d.name} ${d.area} Bali`);
+    d.latitude != null && d.longitude != null ? `${d.latitude},${d.longitude}` : encodeURIComponent(`${d.name} ${d.area} Bali`);
   const url = d.mapsUrl ?? `https://www.google.com/maps/search/?api=1&query=${query}`;
-  Linking.openURL(url).catch(() => {
-
-  });
+  Linking.openURL(url).catch(() => { });
 }
 
-function Hero() {
-  const { t } = useLanguage();
+function IconButton({ icon, label, onPress, active }: { icon: IconName; label: string; onPress: () => void; active?: boolean }) {
   return (
-    <View style={styles.hero}>
-      <Image
-        source={require('@/assets/images/itinerary.png')}
-        height={100}
-        style={StyleSheet.absoluteFill}
-        resizeMode="contain"
-      />
-      <Text style={styles.heroTitle}>{t('trip.hero')}</Text>
-    </View>
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={onPress}
+      hitSlop={6}
+      style={({ pressed }) => [styles.iconBtn, active && styles.iconBtnOn, pressed && styles.pressed]}
+    >
+      <Ionicons name={icon} size={20} color={active ? '#FFFFFF' : HOME.title} />
+    </Pressable>
   );
 }
 
-function Stat({ icon, label, value }: { icon: IconName; label: string; value: string }) {
-  return (
-    <View style={styles.stat}>
-      <Ionicons name={icon} size={18} color={HOME.primary} />
-      <Text style={styles.statLabel} numberOfLines={1}>
-        {label}
-      </Text>
-      <Text style={styles.statValue} numberOfLines={1}>
-        {value}
-      </Text>
-    </View>
-  );
-}
+function Summary({ trip }: { trip: Itinerary }) {
+  const { t, language } = useLanguage();
+  const vehicle = getVehicle(trip.vehicleId);
+  const places = trip.days.reduce((sum, d) => sum + d.stops.length, 0);
+  const totalTripMinutes = trip.days.reduce((sum, d) => sum + dayTotalMinutes(d), 0);
 
-function TripDetail({ trip }: { trip: Itinerary }) {
-  const { t } = useLanguage();
-  const stops = trip.days.reduce((sum, d) => sum + d.stops.length, 0);
   return (
-    <View style={styles.detailCard}>
-      <Text style={styles.detailTitle}>{t('trip.detail')}</Text>
-      <View style={styles.stats}>
-        <Stat icon="location" label={t('trip.stops')} value={String(stops)} />
-        <Stat icon="time" label={t('trip.duration.short')} value={t('trip.hours', { count: trip.totalHours })} />
-        <Stat icon="wallet" label={t('trip.cost')} value={shortPrice(trip.totalCost)} />
-        <Stat icon="people" label={t('trip.travelers.short')} value={String(trip.travelers)} />
+    <View style={styles.summary}>
+      <View style={styles.costBlock}>
+        <Text style={styles.costLabel}>{t('trip.cost')}</Text>
+        <Text style={styles.cost}>{shortPrice(trip.totalCost)}</Text>
+      </View>
+
+      <View style={styles.statRow}>
+        <Stat icon="location" value={String(places)} label={t('trip.stops')} />
+        <View style={styles.statDivider} />
+        <Stat icon="time" value={formatDuration(totalTripMinutes, language)} label={t('trip.duration.short')} />
+        <View style={styles.statDivider} />
+        <Stat icon="people" value={String(trip.travelers)} label={t('trip.travelers.short')} />
       </View>
 
       {trip.transportCost !== undefined ? (
         <View style={styles.noteRow}>
-          <Ionicons name="car" size={15} color={HOME.primary} />
+          <Ionicons name={VEHICLE_ICON[vehicle.id]} size={15} color={HOME.primary} />
           <Text style={styles.noteText}>
             {t('trip.transport.v', {
-              vehicle: t(VEHICLE_KEY[getVehicle(trip.vehicleId).id]),
-              count: vehiclesNeeded(getVehicle(trip.vehicleId), trip.travelers),
+              vehicle: t(('vehicle.' + vehicle.id) as TranslationKey),
+              count: Math.max(1, Math.ceil(trip.travelers / vehicle.seats)),
               cost: shortPrice(trip.transportCost),
               km: formatKm(trip.totalKm ?? 0),
             })}
@@ -135,15 +120,21 @@ function TripDetail({ trip }: { trip: Itinerary }) {
   );
 }
 
-function StopCard({
-  stop,
-  trip,
-  onPress,
-}: {
-  stop: Stop;
-  trip: Itinerary;
-  onPress: () => void;
-}) {
+function Stat({ icon, value, label }: { icon: IconName; value: string; label: string }) {
+  return (
+    <View style={styles.stat}>
+      <Ionicons name={icon} size={16} color={HOME.primary} />
+      <Text style={styles.statValue} numberOfLines={1}>
+        {value}
+      </Text>
+      <Text style={styles.statLabel} numberOfLines={1}>
+        {label}
+      </Text>
+    </View>
+  );
+}
+
+function StopCard({ stop, trip, onPress }: { stop: Stop; trip: Itinerary; onPress: () => void }) {
   const { t, language } = useLanguage();
   const d = stop.destination;
   const cost = stopCost(d, trip.travelers, 1);
@@ -155,70 +146,44 @@ function StopCard({
       onPress={onPress}
       style={({ pressed }) => [styles.stopCard, pressed && styles.pressed]}
     >
-      <Cover
-        uri={d.images[0]}
-        kind={d.kind}
-        width={IMAGE_SIZE}
-        height={IMAGE_SIZE}
-        radius={12}
-      />
+      <Cover uri={d.images[0]} kind={d.kind} width={IMAGE_SIZE} height={IMAGE_SIZE} radius={12} />
 
       <View style={styles.stopBody}>
         <Text style={styles.stopName} numberOfLines={1}>
           {d.name}
         </Text>
         <View style={styles.row}>
-          {isDining(d) ? (
-            <View style={styles.row}>
-              <Ionicons name="restaurant" size={11} color={HOME.primary} />
-              <Text style={styles.stopArea}>{t('trip.meal')}</Text>
-            </View>
-          ) : null}
-          <View style={styles.pill}>
-            <Text style={styles.pillText} numberOfLines={1}>
-              {localize(d, language).category}
-            </Text>
-          </View>
+          {isDining(d) ? <Ionicons name="restaurant" size={11} color={HOME.primary} /> : null}
+          <Text style={styles.stopCategory} numberOfLines={1}>
+            {localize(d, language).category}
+          </Text>
         </View>
         <View style={styles.row}>
           <Ionicons name="location" size={11} color={HOME.primary} />
           <Text style={styles.stopArea} numberOfLines={1}>
             {d.area}
           </Text>
-        </View>
-        <View style={styles.row}>
-          <Ionicons name="star" size={11} color="#F0A93A" />
-          <Text style={styles.stopArea}>{d.rating.toFixed(1)}/5</Text>
+          <Ionicons name="star" size={11} color="#F0A93A" style={{ marginLeft: 4 }} />
+          <Text style={styles.stopRating}>{d.rating.toFixed(1)}</Text>
         </View>
       </View>
 
       <View style={styles.stopSide}>
-        <View style={styles.row}>
-          <Ionicons name="hourglass-outline" size={12} color={HOME.primary} />
-          <Text style={[styles.sideText, styles.sideStrong]} numberOfLines={1}>
-            {formatDuration(stop.duration, language)}
-          </Text>
+        <View style={styles.durationBadge}>
+          <Ionicons name="hourglass-outline" size={11} color={HOME.primary} />
+          <Text style={styles.durationText}>{formatDuration(stop.duration, language)}</Text>
         </View>
-        <View style={styles.row}>
-          <Ionicons name="time-outline" size={12} color={HOME.body} />
-          <Text style={styles.sideText} numberOfLines={1}>
-            {d.hours}
-          </Text>
-        </View>
-        <View style={styles.row}>
-          <Ionicons name="wallet-outline" size={12} color={HOME.body} />
-          <Text style={styles.sideText} numberOfLines={1}>
-            {cost === 0 ? t('filter.price.free') : shortPrice(cost)}
-          </Text>
-        </View>
+        <Text style={styles.sideText} numberOfLines={1}>
+          {cost === 0 ? t('filter.price.free') : shortPrice(cost)}
+        </Text>
         <Pressable
           accessibilityRole="button"
-          hitSlop={6}
+          accessibilityLabel={t('trip.viewLocation')}
+          hitSlop={8}
           onPress={() => openMap(d)}
           style={styles.mapButton}
         >
-          <Ionicons name="navigate" size={11} color={HOME.title} />
-          <Text style={styles.mapText}>{t('trip.viewLocation')}</Text>
+          <Ionicons name="navigate" size={13} color={HOME.title} />
         </Pressable>
       </View>
     </Pressable>
@@ -228,10 +193,9 @@ function StopCard({
 function TravelRow({ label, withLine, icon }: { label: string; withLine: boolean; icon: IconName }) {
   return (
     <View style={styles.timelineRow}>
-      <View style={{ width: TIME_W }} />
       <View style={styles.dotCol}>{withLine ? <View style={styles.line} /> : null}</View>
       <View style={styles.travelChip}>
-        <Ionicons name={icon} size={13} color={HOME.body} />
+        <Ionicons name={icon} size={13} color={HOME.muted} />
         <Text style={styles.travelText} numberOfLines={1}>
           {label}
         </Text>
@@ -240,24 +204,25 @@ function TravelRow({ label, withLine, icon }: { label: string; withLine: boolean
   );
 }
 
-function EdgeRow({ time, label, position, icon }: { time: string; label: string; position: 'start' | 'end'; icon: IconName }) {
+function EdgeRow({ time, label, position }: { time: string; label: string; position: 'start' | 'end' }) {
   return (
     <View style={styles.timelineRow}>
-      <Text style={styles.time}>{time}</Text>
       <View style={styles.dotCol}>
         <View style={[styles.line, position === 'start' ? { top: 14 } : { bottom: undefined, height: 14 }]} />
         <View style={styles.edgeDot}>
-          <Ionicons name={icon} size={10} color="#FFFFFF" />
+          <Ionicons name="bed" size={10} color="#FFFFFF" />
         </View>
       </View>
       <Text style={styles.edgeText} numberOfLines={1}>
+        <Text style={styles.edgeTime}>{time}</Text>
+        {'  '}
         {label}
       </Text>
     </View>
   );
 }
 
-function DaySection({
+function DayCard({
   day,
   index,
   trip,
@@ -275,11 +240,10 @@ function DaySection({
   const stay = stayOf(trip, day);
   const w = dayWindowOf(day);
   const fits = dayFits(day);
-  const total = dayTotalMinutes(day);
   const icon = VEHICLE_ICON[getVehicle(trip.vehicleId).id];
 
   return (
-    <View style={styles.day}>
+    <View style={styles.dayCard}>
       <View style={styles.dayHeader}>
         <View style={styles.dayPill}>
           <Text style={styles.dayPillText}>{t('trip.dayLabel', { n: index + 1 })}</Text>
@@ -287,22 +251,19 @@ function DaySection({
         <Text style={styles.dayTitle} numberOfLines={1}>
           {day.title}
         </Text>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={editing ? t('itin.editDone') : t('itin.edit')}
+        <IconButton
+          icon={editing ? 'checkmark' : 'create-outline'}
+          label={editing ? t('itin.editDone') : t('itin.edit')}
           onPress={() => setEditing((v) => !v)}
-          hitSlop={8}
-          style={[styles.editBtn, editing && styles.editBtnOn]}
-        >
-          <Ionicons name={editing ? 'checkmark' : 'create-outline'} size={16} color={editing ? '#FFFFFF' : HOME.title} />
-        </Pressable>
+          active={editing}
+        />
       </View>
 
       <View style={styles.metaRow}>
         <View style={[styles.metaChip, !fits && styles.metaChipBad]}>
           <Ionicons name="time" size={13} color={fits ? HOME.primary : HOME.error} />
           <Text style={[styles.metaText, !fits && { color: HOME.error }]}>
-            {t('itin.dayTotal', { time: formatDuration(total, language) })}
+            {t('itin.dayTotal', { time: formatDuration(dayTotalMinutes(day), language) })}
           </Text>
         </View>
         <Text style={styles.metaRange}>
@@ -318,14 +279,7 @@ function DaySection({
         <Text style={styles.badNote}>{t('itin.tooLong')}</Text>
       ) : null}
 
-      {stay ? (
-        <EdgeRow
-          position="start"
-          icon="bed"
-          time={formatClock(w.depart, language)}
-          label={t('itin.leaveFrom', { name: stay.name })}
-        />
-      ) : null}
+      {stay ? <EdgeRow position="start" time={formatClock(w.depart, language)} label={t('itin.leaveFrom', { name: stay.name })} /> : null}
 
       {day.stops.map((stop, i) => (
         <View key={`${stop.destination.id}-${i}`}>
@@ -340,14 +294,27 @@ function DaySection({
             />
           ) : null}
           <View style={styles.timelineRow}>
-            <Text style={styles.time}>{formatClock(stop.start, language)}</Text>
-
             <View style={styles.dotCol}>
-              <View style={[styles.line, !stay && i === 0 && { top: 12 }, !stay && i === day.stops.length - 1 && { bottom: undefined, height: i === 0 ? 0 : 12 }]} />
+              <View
+                style={[
+                  styles.line,
+                  !stay && i === 0 && { top: 12 },
+                  !stay && i === day.stops.length - 1 && { bottom: undefined, height: i === 0 ? 0 : 12 },
+                ]}
+              />
               <View style={styles.dot} />
             </View>
-
             <View style={styles.stopWrap}>
+              <View style={styles.visitRow}>
+                <Ionicons name="time-outline" size={13} color={HOME.primary} />
+                <Text style={styles.visitText} numberOfLines={1}>
+                  {t('itin.visitRange', {
+                    from: formatClock(stop.start, language),
+                    to: formatClock(stop.start + stop.duration, language),
+                  })}
+                </Text>
+              </View>
+
               <StopCard stop={stop} trip={trip} onPress={() => onOpen(stop.destination.id)} />
               {editing ? (
                 <View style={styles.durationPanel}>
@@ -370,14 +337,7 @@ function DaySection({
         />
       ) : null}
 
-      {stay ? (
-        <EdgeRow
-          position="end"
-          icon="bed"
-          time={formatClock(dayEndMinutes(day), language)}
-          label={t('itin.backAt', { name: stay.name })}
-        />
-      ) : null}
+      {stay ? <EdgeRow position="end" time={formatClock(dayEndMinutes(day), language)} label={t('itin.backAt', { name: stay.name })} /> : null}
     </View>
   );
 }
@@ -385,21 +345,31 @@ function DaySection({
 export default function ItineraryScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const trip = useItinerary();
+
   const [adding, setAdding] = useState(false);
+  const [naming, setNaming] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [notice, setNotice] = useState(false);
+
+  useEffect(() => {
+    if (!notice) return;
+    const id = setTimeout(() => setNotice(false), 5000);
+    return () => clearTimeout(id);
+  }, [notice]);
 
   const replaceDay = (index: number, next: Day) => {
     if (!trip) return;
     updateItinerary({ ...trip, days: trip.days.map((d, k) => (k === index ? next : d)) });
   };
 
-  // Mulai alur perencanaan untuk hari tambahan. Langkah terakhir alur memanggil finishTrip(...)
-  // (lihat PANDUAN) sehingga hari baru ditambahkan di bawah hari yang ada.
   const startExtend = (choice: AddDaysChoice) => {
     if (!trip) return;
     setAdding(false);
     resetTripDraft();
+    const lastStay = stayOf(trip, trip.days[trip.days.length - 1]) ?? trip.stay;
     setTripDraft({
       extend: true,
       moveStay: choice.move,
@@ -408,6 +378,8 @@ export default function ItineraryScreen() {
       vehicleId: trip.vehicleId,
       departMinutes: choice.depart,
       returnMinutes: choice.end,
+      stayId: choice.move ? null : (lastStay?.id ?? null),
+      regencyIds: !choice.move && lastStay?.regencyId ? [lastStay.regencyId] : [],
     });
     router.push('/trip-preferences');
   };
@@ -418,6 +390,37 @@ export default function ItineraryScreen() {
   };
 
   const open = (id: string) => router.push({ pathname: '/destination/[id]', params: { id } });
+  const openHistory = () => router.push('/itinerary-history' as never);
+
+  const defaultName = trip
+    ? (trip.name ??
+      t('hist.defaultName', {
+        date: new Date().toLocaleDateString(language === 'id' ? 'id-ID' : 'en-US', { day: 'numeric', month: 'short', year: 'numeric' }),
+      }))
+    : '';
+
+  const save = async (name: string) => {
+    setSaving(true);
+    setSaveError(null);
+    const res = await saveCurrentItinerary(name);
+    setSaving(false);
+    if (res.ok) {
+      setNaming(false);
+      setNotice(true);
+    } else {
+      setSaveError(
+        res.reason === 'overflow' ? t('hist.err.overflow') : res.reason === 'server' && res.message ? res.message : t('hist.err.network'),
+      );
+    }
+  };
+
+  const askName = () => {
+    setSaveError(null);
+    setNaming(true);
+  };
+
+  const places = trip ? trip.days.reduce((sum, d) => sum + d.stops.length, 0) : 0;
+  const saved = Boolean(trip?.savedAt);
 
   return (
     <View style={styles.root}>
@@ -425,14 +428,19 @@ export default function ItineraryScreen() {
 
       <ScrollView
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{
-          paddingTop: insets.top + 12,
-          paddingBottom: insets.bottom + NAV_SPACE,
-          flexGrow: 1,
-        }}
+        contentContainerStyle={{ paddingTop: insets.top + 12, paddingBottom: insets.bottom + NAV_SPACE, flexGrow: 1 }}
       >
-        <View style={styles.pad}>
-          <Hero />
+        <View style={[styles.pad, styles.header]}>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.screenTitle} numberOfLines={2}>
+              {trip?.name ?? t('itin.title')}
+            </Text>
+            {trip ? <Text style={styles.screenSub}>{t('itin.subtitle', { days: trip.days.length, places })}</Text> : null}
+          </View>
+          {trip ? (
+            <IconButton icon={saved ? 'bookmark' : 'bookmark-outline'} label={t('hist.save')} onPress={askName} active={saved} />
+          ) : null}
+          <IconButton icon="time-outline" label={t('hist.open')} onPress={openHistory} />
         </View>
 
         {!trip ? (
@@ -442,27 +450,28 @@ export default function ItineraryScreen() {
             </View>
             <Text style={styles.emptyTitle}>{t('trip.empty.title')}</Text>
             <Text style={styles.emptyText}>{t('trip.empty.text')}</Text>
-            <Pressable
-              accessibilityRole="button"
-              onPress={plan}
-              style={({ pressed }) => [styles.cta, pressed && styles.pressed]}
-            >
+            <Pressable accessibilityRole="button" onPress={plan} style={({ pressed }) => [styles.cta, pressed && styles.pressed]}>
               <Text style={styles.ctaText}>{t('trip.empty.cta')}</Text>
+            </Pressable>
+            <Pressable accessibilityRole="button" onPress={openHistory} hitSlop={8}>
+              <Text style={styles.linkText}>{t('hist.title')}</Text>
             </Pressable>
           </View>
         ) : (
           <>
             <View style={styles.pad}>
-              <TripDetail trip={trip} />
+              <Summary trip={trip} />
 
               {trip.stay ? (
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel={trip.stay.name}
                   onPress={() => open((trip.stay as Destination).id)}
-                  style={({ pressed }) => [styles.stayCard, pressed && { opacity: 0.85 }]}
+                  style={({ pressed }) => [styles.stayCard, pressed && styles.pressed]}
                 >
-                  <Ionicons name="bed" size={20} color={HOME.primary} />
+                  <View style={styles.stayIcon}>
+                    <Ionicons name="bed" size={18} color={HOME.primary} />
+                  </View>
                   <View style={{ flex: 1 }}>
                     <Text style={styles.stayLabel}>{t('trip.stay')}</Text>
                     <Text style={styles.stayName} numberOfLines={1}>
@@ -475,433 +484,145 @@ export default function ItineraryScreen() {
             </View>
 
             {trip.days.map((day, index) => (
-              <DaySection
-                key={index}
-                day={day}
-                index={index}
-                trip={trip}
-                onOpen={open}
-                onChange={(next) => replaceDay(index, next)}
-              />
+              <DayCard key={index} day={day} index={index} trip={trip} onOpen={open} onChange={(next) => replaceDay(index, next)} />
             ))}
 
-            <View style={styles.pad}>
-              {trip.days.length < 21 ? (
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={() => setAdding(true)}
-                  style={({ pressed }) => [styles.addDays, pressed && styles.pressed]}
-                >
-                  <Ionicons name="add-circle" size={20} color="#FFFFFF" />
-                  <Text style={styles.addDaysText}>{t('itin.addDays')}</Text>
+            <View style={[styles.pad, styles.actions]}>
+              {notice ? (
+                <View style={styles.notice}>
+                  <Ionicons name="checkmark-circle" size={18} color={HOME.primary} />
+                  <Text style={styles.noticeText}>{t('hist.done')}</Text>
+                  <Pressable accessibilityRole="button" onPress={openHistory} hitSlop={8}>
+                    <Text style={styles.linkText}>{t('hist.view')}</Text>
+                  </Pressable>
+                </View>
+              ) : null}
+
+              <View style={styles.pair}>
+                {trip.days.length < MAX_DAYS ? (
+                  <Pressable accessibilityRole="button" onPress={() => setAdding(true)} style={({ pressed }) => [styles.secondaryBtn, pressed && styles.pressed]}>
+                    <Ionicons name="add" size={23} color={HOME.title} />
+                    <Text style={styles.secondaryText}>{t('itin.addDays')}</Text>
+                  </Pressable>
+                ) : null}
+                <Pressable accessibilityRole="button" onPress={plan} style={({ pressed }) => [styles.secondaryBtn, pressed && styles.pressed]}>
+                  <Ionicons name="refresh" size={20} color={HOME.title} />
+                  <Text style={styles.secondaryText}>{t('trip.replan')}</Text>
                 </Pressable>
-              ) : (
-                <Text style={styles.badNote}>{t('itin.max')}</Text>
-              )}
-              <Pressable
-                accessibilityRole="button"
-                onPress={plan}
-                style={({ pressed }) => [styles.again, pressed && styles.pressed]}
-              >
-                <Ionicons name="refresh" size={18} color={HOME.title} />
-                <Text style={styles.againText}>{t('trip.replan')}</Text>
-              </Pressable>
+              </View>
+              {trip.days.length >= MAX_DAYS ? <Text style={styles.badNote}>{t('itin.max')}</Text> : null}
             </View>
           </>
         )}
       </ScrollView>
 
       {trip ? (
-        <AddDaysSheet
-          visible={adding}
-          onClose={() => setAdding(false)}
-          currentDays={trip.days.length}
-          stayName={stayOf(trip, trip.days[trip.days.length - 1])?.name ?? trip.stay?.name}
-          onConfirm={startExtend}
-        />
+        <>
+          <AddDaysSheet
+            visible={adding}
+            onClose={() => setAdding(false)}
+            currentDays={trip.days.length}
+            stayName={stayOf(trip, trip.days[trip.days.length - 1])?.name ?? trip.stay?.name}
+            onConfirm={startExtend}
+          />
+          <NameDialog
+            visible={naming}
+            title={t('hist.saveAs')}
+            initial={defaultName}
+            confirmLabel={t('hist.confirmSave')}
+            busy={saving}
+            error={saveError}
+            onCancel={() => setNaming(false)}
+            onConfirm={save}
+          />
+        </>
       ) : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  root: {
-    flex: 1,
-    backgroundColor: HOME.bg,
-  },
-  pad: {
-    paddingHorizontal: SIDE,
-    gap: 12,
-  },
-  hero: {
-    height: 90,
-    borderRadius: 20,
-    overflow: 'hidden',
-    justifyContent: 'center',
-    paddingHorizontal: 18,
-  },
-  heroTitle: {
-    color: '#FFFFFF',
-    fontSize: 21,
-    lineHeight: 27,
-    fontWeight: '800',
-  },
-  empty: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 10,
-    paddingHorizontal: 36,
-    paddingVertical: 30,
-  },
-  emptyIcon: {
-    width: 76,
-    height: 76,
-    borderRadius: 38,
-    backgroundColor: '#D7ECE8',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  emptyTitle: {
-    color: HOME.title,
-    fontSize: 20,
-    fontWeight: '800',
-    textAlign: 'center',
-  },
-  emptyText: {
-    color: HOME.body,
-    fontSize: 14,
-    lineHeight: 20,
-    textAlign: 'center',
-  },
-  cta: {
-    marginTop: 8,
-    height: 50,
-    paddingHorizontal: 28,
-    borderRadius: 25,
-    backgroundColor: HOME.dark,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  ctaText: {
-    color: '#FFFFFF',
-    fontSize: 15,
-    fontWeight: '800',
-  },
-  pressed: {
-    opacity: 0.85,
-  },
-  detailCard: {
-    marginTop: 14,
-    padding: 14,
-    borderRadius: 18,
-    backgroundColor: '#C9E2DD',
-    gap: 10,
-  },
-  detailTitle: {
-    color: HOME.title,
-    fontSize: 14,
-    fontWeight: '800',
-  },
-  stats: {
-    flexDirection: 'row',
-  },
-  stat: {
-    flex: 1,
-    alignItems: 'center',
-    gap: 2,
-  },
-  statLabel: {
-    color: HOME.body,
-    fontSize: 10,
-  },
-  statValue: {
-    color: HOME.title,
-    fontSize: 14,
-    fontWeight: '800',
-  },
-  stayCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    padding: 14,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: HOME.border,
-    backgroundColor: HOME.card,
-  },
-  stayLabel: {
-    color: HOME.body,
-    fontSize: 11,
-  },
-  stayName: {
-    color: HOME.title,
-    fontSize: 14,
-    fontWeight: '800',
-  },
-  day: {
-    marginTop: 22,
-    paddingHorizontal: SIDE,
-  },
-  dayHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    marginBottom: 8,
-  },
-  dayPill: {
-    paddingHorizontal: 16,
-    height: 34,
-    borderRadius: 8,
-    backgroundColor: HOME.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  dayPillText: {
-    color: '#FFFFFF',
-    fontSize: 13,
-    fontWeight: '800',
-  },
-  dayTitle: {
-    flex: 1,
-    color: HOME.title,
-    fontSize: 16,
-    fontWeight: '800',
-  },
-  timelineRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    paddingBottom: 10,
-  },
-  time: {
-    width: TIME_W,
-    marginTop: 2,
-    color: HOME.title,
-    fontSize: 12,
-    fontWeight: '800',
-    fontVariant: ['tabular-nums'],
-  },
-  dotCol: {
-    width: DOT_COL,
-    alignSelf: 'stretch',
-    alignItems: 'center',
-  },
-  line: {
-    position: 'absolute',
-    top: 0,
-    bottom: -10,
-    width: 2,
-    backgroundColor: HOME.dark,
-  },
-  dot: {
-    marginTop: 6,
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-    backgroundColor: HOME.dark,
-  },
-  stopWrap: {
-    flex: 1,
-  },
-  stopCard: {
-    flexDirection: 'row',
-    gap: 8,
-    padding: 8,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: HOME.border,
-    backgroundColor: HOME.card,
-  },
-  stopBody: {
-    flex: 1,
-    gap: 3,
-  },
-  stopName: {
-    color: HOME.title,
-    fontSize: 13,
-    fontWeight: '800',
-  },
-  pill: {
-    alignSelf: 'flex-start',
-    paddingHorizontal: 8,
-    height: 17,
-    borderRadius: 9,
-    borderWidth: 1,
-    borderColor: HOME.border,
-    justifyContent: 'center',
-  },
-  pillText: {
-    color: HOME.body,
-    fontSize: 10,
-  },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 3,
-  },
-  stopArea: {
-    flexShrink: 1,
-    color: HOME.body,
-    fontSize: 11,
-  },
-  stopSide: {
-    width: 84,
-    gap: 5,
-    paddingLeft: 8,
-    borderLeftWidth: 1,
-    borderLeftColor: HOME.border,
-  },
-  sideText: {
-    flexShrink: 1,
-    color: HOME.body,
-    fontSize: 11,
-  },
-  sideStrong: {
-    color: HOME.title,
-    fontWeight: '800',
-  },
-  mapButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 3,
-    height: 22,
-    borderRadius: 11,
-    backgroundColor: '#C9E2DD',
-  },
-  mapText: {
-    color: HOME.title,
-    fontSize: 9,
-    fontWeight: '700',
-  },
-  again: {
-    marginTop: 12,
-    height: 48,
-    borderRadius: 24,
-    borderWidth: 1.5,
-    borderColor: HOME.title,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-  },
-  againText: {
-    color: HOME.title,
-    fontSize: 14,
-    fontWeight: '800',
-  },
-  travelChip: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    paddingBottom: 2,
-  },
-  travelText: {
-    flexShrink: 1,
-    color: HOME.body,
-    fontSize: 12,
-  },
-  metaRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 12,
-  },
-  metaChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 10,
-    height: 26,
-    borderRadius: 13,
-    backgroundColor: '#D7ECE8',
-  },
-  metaChipBad: {
-    backgroundColor: '#FBE3E6',
-  },
-  metaText: {
-    color: HOME.title,
-    fontSize: 12,
-    fontWeight: '800',
-  },
-  metaRange: {
-    color: HOME.body,
-    fontSize: 12,
-    fontVariant: ['tabular-nums'],
-  },
-  editBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    borderWidth: 1.5,
-    borderColor: HOME.border,
-    backgroundColor: HOME.card,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  editBtnOn: {
-    backgroundColor: HOME.primary,
-    borderColor: HOME.primary,
-  },
-  editPanel: {
-    marginBottom: 12,
-  },
-  durationPanel: {
-    marginTop: 6,
-    paddingHorizontal: 12,
-    borderRadius: 12,
-    backgroundColor: HOME.card,
-    borderWidth: 1,
-    borderColor: HOME.border,
-  },
-  badNote: {
-    color: HOME.error,
-    fontSize: 12,
-    fontWeight: '700',
-    marginBottom: 10,
-  },
-  edgeDot: {
-    marginTop: 4,
-    width: 14,
-    height: 14,
-    borderRadius: 7,
-    backgroundColor: HOME.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  edgeText: {
-    flex: 1,
-    marginTop: 2,
-    color: HOME.title,
-    fontSize: 12.5,
-    fontWeight: '700',
-  },
-  addDays: {
-    marginTop: 24,
-    height: 50,
-    borderRadius: 25,
-    backgroundColor: HOME.dark,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-  },
-  addDaysText: {
-    color: '#FFFFFF',
-    fontSize: 15,
-    fontWeight: '800',
-  },
-  noteRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 6,
-    marginTop: 10,
-  },
-  noteText: {
-    flex: 1,
-    color: HOME.body,
-    fontSize: 12,
-    lineHeight: 17,
-  },
+  root: { flex: 1, backgroundColor: HOME.bg },
+  pad: { paddingHorizontal: SIDE, gap: 12 },
+  pressed: { opacity: 0.85 },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingBottom: 4 },
+  screenTitle: { color: HOME.title, fontSize: 24, lineHeight: 30, fontWeight: '800' },
+  screenSub: { color: HOME.body, fontSize: 13, marginTop: 2 },
+  iconBtn: { width: 40, height: 40, borderRadius: 20, borderWidth: 1.5, borderColor: HOME.border, backgroundColor: HOME.card, alignItems: 'center', justifyContent: 'center' },
+  iconBtnOn: { backgroundColor: HOME.primary, borderColor: HOME.primary },
+
+  empty: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 10, paddingHorizontal: 36, paddingVertical: 40 },
+  emptyIcon: { width: 76, height: 76, borderRadius: 38, backgroundColor: '#D7ECE8', alignItems: 'center', justifyContent: 'center' },
+  emptyTitle: { color: HOME.title, fontSize: 20, fontWeight: '800', textAlign: 'center' },
+  emptyText: { color: HOME.body, fontSize: 14, lineHeight: 20, textAlign: 'center' },
+  cta: { marginTop: 8, height: 50, paddingHorizontal: 28, borderRadius: 25, backgroundColor: HOME.dark, alignItems: 'center', justifyContent: 'center' },
+  ctaText: { color: '#FFFFFF', fontSize: 15, fontWeight: '800' },
+  linkText: { color: HOME.primary, fontSize: 13, fontWeight: '800' },
+
+  summary: { marginTop: 10, padding: 16, borderRadius: 20, backgroundColor: '#C9E2DD', gap: 14 },
+  costBlock: { gap: 2 },
+  costLabel: { color: HOME.body, fontSize: 12 },
+  cost: { color: HOME.title, fontSize: 28, lineHeight: 34, fontWeight: '800' },
+  statRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 10, borderRadius: 14, backgroundColor: 'rgba(255,255,255,0.55)' },
+  stat: { flex: 1, alignItems: 'center', gap: 2 },
+  statDivider: { width: 1, height: 32, backgroundColor: 'rgba(0,0,0,0.08)' },
+  statValue: { color: HOME.title, fontSize: 15, fontWeight: '800' },
+  statLabel: { color: HOME.body, fontSize: 11 },
+  noteRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 6 },
+  noteText: { flex: 1, color: HOME.body, fontSize: 12, lineHeight: 17 },
+
+  stayCard: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderRadius: 16, borderWidth: 1, borderColor: HOME.border, backgroundColor: HOME.card },
+  stayIcon: { width: 36, height: 36, borderRadius: 18, backgroundColor: '#D7ECE8', alignItems: 'center', justifyContent: 'center' },
+  stayLabel: { color: HOME.body, fontSize: 11 },
+  stayName: { color: HOME.title, fontSize: 14, fontWeight: '800' },
+
+  dayCard: { marginTop: 16, marginHorizontal: SIDE, padding: 14, borderRadius: 22, backgroundColor: HOME.card, borderWidth: 1, borderColor: HOME.border },
+  dayHeader: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 10 },
+  dayPill: { paddingHorizontal: 14, height: 32, borderRadius: 16, backgroundColor: HOME.primary, alignItems: 'center', justifyContent: 'center' },
+  dayPillText: { color: '#FFFFFF', fontSize: 13, fontWeight: '800' },
+  dayTitle: { flex: 1, color: HOME.title, fontSize: 16, fontWeight: '800' },
+  metaRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 },
+  metaChip: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, height: 26, borderRadius: 13, backgroundColor: '#D7ECE8' },
+  metaChipBad: { backgroundColor: '#FBE3E6' },
+  metaText: { color: HOME.title, fontSize: 12, fontWeight: '800' },
+  metaRange: { color: HOME.body, fontSize: 12, fontVariant: ['tabular-nums'] },
+  editPanel: { marginBottom: 12 },
+  durationPanel: { marginTop: 6, paddingHorizontal: 12, borderRadius: 12, backgroundColor: HOME.bg, borderWidth: 1, borderColor: HOME.border },
+  badNote: { color: HOME.error, fontSize: 12, fontWeight: '700', marginBottom: 10 },
+
+  timelineRow: { flexDirection: 'row', alignItems: 'flex-start', paddingBottom: 8 },
+  visitRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginBottom: 6, minHeight: 18 },
+  visitText: { flex: 1, color: HOME.title, fontSize: 12.5, fontWeight: '800', fontVariant: ['tabular-nums'] },
+  edgeTime: { color: HOME.title, fontWeight: '800', fontVariant: ['tabular-nums'] },
+  dotCol: { width: DOT_COL, alignSelf: 'stretch', alignItems: 'center' },
+  line: { position: 'absolute', top: 0, bottom: -8, width: 2, backgroundColor: '#B9D6D0' },
+  dot: { marginTop: 6, width: 10, height: 10, borderRadius: 5, backgroundColor: HOME.dark },
+  edgeDot: { marginTop: 4, width: 14, height: 14, borderRadius: 7, backgroundColor: HOME.primary, alignItems: 'center', justifyContent: 'center' },
+  edgeText: { flex: 1, marginTop: 2, color: HOME.title, fontSize: 12.5, fontWeight: '700' },
+  stopWrap: { flex: 1 },
+  travelChip: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 5, paddingBottom: 2 },
+  travelText: { flexShrink: 1, color: HOME.muted, fontSize: 12 },
+
+  stopCard: { flexDirection: 'row', gap: 10, padding: 8, borderRadius: 14, backgroundColor: HOME.bg, alignItems: 'center' },
+  stopBody: { flex: 1, gap: 3 },
+  stopName: { color: HOME.title, fontSize: 14, fontWeight: '800' },
+  stopCategory: { color: HOME.body, fontSize: 11 },
+  stopArea: { flexShrink: 1, color: HOME.body, fontSize: 11 },
+  stopRating: { flexShrink: 0, color: HOME.body, fontSize: 11 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 3 },
+  stopSide: { alignItems: 'flex-end', gap: 5 },
+  durationBadge: { flexDirection: 'row', alignItems: 'center', gap: 3, paddingHorizontal: 7, height: 22, borderRadius: 11, backgroundColor: '#D7ECE8' },
+  durationText: { color: HOME.title, fontSize: 11, fontWeight: '800' },
+  sideText: { color: HOME.body, fontSize: 11 },
+  mapButton: { width: 26, height: 26, borderRadius: 13, backgroundColor: '#C9E2DD', alignItems: 'center', justifyContent: 'center' },
+
+  actions: { marginTop: 22 },
+  notice: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 12, borderRadius: 14, backgroundColor: '#D7ECE8' },
+  noticeText: { flex: 1, color: HOME.title, fontSize: 13, fontWeight: '700' },
+  primaryBtn: { height: 52, borderRadius: 26, backgroundColor: HOME.dark, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  primaryBtnSaved: { backgroundColor: '#D7ECE8' },
+  primaryText: { color: '#FFFFFF', fontSize: 15, fontWeight: '800' },
+  pair: { flexDirection: 'row', gap: 10 },
+  secondaryBtn: { flex: 1, height: 48, borderRadius: 24, borderWidth: 1.5, borderColor: HOME.title, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
+  secondaryText: { color: HOME.title, fontSize: 14, fontWeight: '800' },
 });
