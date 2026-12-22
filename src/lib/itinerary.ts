@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSyncExternalStore } from 'react';
 
 import { REGENCIES, findRegencyByText } from '@/lib/regencies';
-import { api } from '@/lib/http';
+import { ApiError, api } from '@/lib/http';
 import { matchedCategories } from '@/lib/preference-categories';
 import { normalize, type Destination } from '@/lib/destinations';
 import type { TranslationKey } from '@/lib/translations';
@@ -26,15 +26,13 @@ import {
 } from '@/lib/trip-planner';
 
 export const MIN_BUDGET = 100_000;
-export const DEFAULT_BUDGET = 3_000_000;
 
 export function parseBudget(text: string): number {
     const n = parseInt(text.replace(/\D/g, ''), 10);
     return Number.isFinite(n) ? n : 0;
 }
 
-export const clampBudget = (n: number) =>
-    Math.max(MIN_BUDGET, Number.isFinite(n) ? n : DEFAULT_BUDGET);
+export const clampBudget = (n: number) => Math.max(MIN_BUDGET, Number.isFinite(n) ? n : MIN_BUDGET);
 
 export const DURATION_OPTIONS = [1, 2, 3, 4, 5, 7];
 export const TRAVELER_OPTIONS = [1, 2, 3, 4, 5, 6, 8, 10];
@@ -42,26 +40,23 @@ export const TRAVELER_OPTIONS = [1, 2, 3, 4, 5, 6, 8, 10];
 export type TripDraft = {
     categories: string[];
     regencyIds: string[];
-    budget: number;
+    budget: number | null;
     days: number;
     travelers: number;
     selectedIds: string[];
     vehicleId?: string;
     stayId?: string | null;
     destinationIds?: string[];
-    /** Jam berangkat dari akomodasi dan jam kembali paling lambat (menit sejak 00.00). */
     departMinutes?: number;
     returnMinutes?: number;
-    /** Menambah hari ke itinerary yang sedang tampil (bukan membuat baru). */
     extend?: boolean;
-    /** Saat extend: pindah akomodasi untuk hari baru? */
     moveStay?: boolean;
 };
 
 const EMPTY_DRAFT: TripDraft = {
     categories: [],
     regencyIds: [],
-    budget: DEFAULT_BUDGET,
+    budget: null,
     days: 0,
     travelers: 0,
     selectedIds: [],
@@ -139,17 +134,17 @@ export type Stop = {
 export type Day = {
     title: string;
     stops: Stop[];
-    returnMinutes?: number; // waktu tempuh pulang ke akomodasi
+    returnMinutes?: number;
     returnKm?: number;
-    /** Akomodasi hari ini (titik awal dan akhir). Kosong = ikut Itinerary.stay. */
     stay?: Destination;
-    /** Jam berangkat dan jam kembali paling lambat yang dipilih user (menit sejak 00.00). */
     departMinutes?: number;
     returnAtMinutes?: number;
 };
 
 export type Itinerary = {
-    id?: string; // id di server, ada setelah tersimpan
+    id?: string;
+    name?: string;
+    savedAt?: number;
     createdAt: number;
     travelers: number;
     days: Day[];
@@ -168,6 +163,8 @@ export const useItinerary = () => itineraryStore.use();
 
 type ServerItinerary = {
     id?: string;
+    name?: string | null;
+    savedAt?: string | null;
     createdAt?: string;
     vehicleId?: string;
     travelers: number;
@@ -225,7 +222,6 @@ function toServer(value: Itinerary) {
 
 const dayKm = (day: Day) => day.stops.reduce((s, x) => s + (x.travelKm ?? 0), 0) + (day.returnKm ?? 0);
 
-/** Itinerary lama (tanpa jam tersimpan): jam berangkat/kembali diturunkan dari jadwalnya. */
 function withWindow(day: Day): Day {
     if (day.departMinutes != null && day.returnAtMinutes != null) return day;
     const first = day.stops[0];
@@ -262,6 +258,8 @@ function fromServer(raw: ServerItinerary): Itinerary {
     const vehicle = getVehicle(raw.vehicleId);
     return {
         id: raw.id,
+        name: raw.name ?? undefined,
+        savedAt: raw.savedAt ? Date.parse(raw.savedAt) || undefined : undefined,
         createdAt: raw.createdAt ? Date.parse(raw.createdAt) || Date.now() : Date.now(),
         travelers: raw.travelers,
         days,
@@ -276,10 +274,6 @@ function fromServer(raw: ServerItinerary): Itinerary {
 
 const hasOwnCoords = (d: Destination) => d.latitude != null && d.longitude != null;
 
-/**
- * Perbaiki waktu tempuh dengan jalan sebenarnya (OSRM). Hari sebelum `fromDay` dibiarkan.
- * Hari yang setelah diperbaiki melewati jam kembali dibiarkan memakai perkiraan, supaya tetap sah disimpan.
- */
 export async function refineWithRoads(it: Itinerary, reschedule: boolean, fromDay = 0): Promise<Itinerary | null> {
     let refinedDays = 0;
     const days = await Promise.all(
@@ -322,7 +316,6 @@ export async function refineWithRoads(it: Itinerary, reschedule: boolean, fromDa
     };
 }
 
-// ---- Sinkronisasi ke server --------------------------------------------------------------------------
 type SyncMode = { type: 'auto' } | { type: 'append'; fromDay: number };
 
 function adoptId(createdAt: number, id: string | undefined) {
@@ -350,10 +343,22 @@ function pushToServer(value: Itinerary, mode: SyncMode) {
         api(`/me/itineraries/${value.id}`, { method: 'PUT', body: toServer(value) }).catch(warn);
         return;
     }
-    // Itinerary baru: server membuat baris baru dan itinerary lama TETAP tersimpan.
-    api<{ id?: string }>('/me/itineraries/latest', { method: 'PUT', body: toServer(value) })
-        .then((res) => adoptId(value.createdAt, res?.id))
-        .catch(warn);
+    createOnServer(value).catch(warn);
+}
+
+const creating = new Map<number, Promise<string | undefined>>();
+
+function createOnServer(value: Itinerary): Promise<string | undefined> {
+    let p = creating.get(value.createdAt);
+    if (!p) {
+        p = api<{ id?: string }>('/me/itineraries/latest', { method: 'PUT', body: toServer(value) }).then((res) => {
+            adoptId(value.createdAt, res?.id);
+            return res?.id;
+        });
+        creating.set(value.createdAt, p);
+        p.catch(() => creating.delete(value.createdAt));
+    }
+    return p;
 }
 
 function persist(value: Itinerary, mode: SyncMode, reschedule: boolean, fromDay: number) {
@@ -366,14 +371,12 @@ function persist(value: Itinerary, mode: SyncMode, reschedule: boolean, fromDay:
         });
 }
 
-/** Itinerary BARU: tampil dulu, jalan diperbaiki, lalu disimpan sebagai itinerary baru. */
 export function saveItinerary(value: Itinerary | null) {
     itineraryStore.set(value);
     if (!value) return;
     persist(value, { type: 'auto' }, true, 0);
 }
 
-/** Tambah hari: hari lama tetap, hari baru muncul di bawahnya, lalu hanya hari baru yang dikirim. */
 export function saveExtendedItinerary(value: Itinerary, fromDay: number) {
     itineraryStore.set(value);
     persist(value, { type: 'append', fromDay }, true, fromDay);
@@ -381,41 +384,97 @@ export function saveExtendedItinerary(value: Itinerary, fromDay: number) {
 
 let editTimer: ReturnType<typeof setTimeout> | null = null;
 
-/**
- * Terapkan perubahan durasi/jam pada itinerary yang sedang dibuka.
- * Selalu tampil di layar; hanya DISIMPAN ke server bila semua hari muat di jam kembali (kembalian `true`).
- * Penyimpanan ditunda 0,8 dtk agar tombol +/- tidak membanjiri server.
- */
+const fitsAll = (it: Itinerary) => it.days.every((d) => dayFits(d as TimedDay));
+
+async function flushEdits(): Promise<void> {
+    if (!editTimer) return;
+    clearTimeout(editTimer);
+    editTimer = null;
+    const cur = itineraryStore.get();
+    if (cur?.id && fitsAll(cur)) await api(`/me/itineraries/${cur.id}`, { method: 'PUT', body: toServer(cur) });
+}
+
 export function updateItinerary(next: Itinerary): boolean {
-    const hours = Math.round(next.days.reduce((s, d) => s + d.stops.reduce((x, st) => x + st.duration, 0), 0) / 60);
+    const hours = totalHoursOf(next.days);
     const value = { ...next, totalHours: hours };
     itineraryStore.set(value);
     if (editTimer) clearTimeout(editTimer);
-    const fits = value.days.every((d) => dayFits(d as TimedDay));
+    const fits = fitsAll(value);
     if (fits) {
         editTimer = setTimeout(() => {
+            editTimer = null;
             const cur = itineraryStore.get();
-            if (cur && cur.days.every((d) => dayFits(d as TimedDay))) pushToServer(cur, { type: 'auto' });
+            if (cur && fitsAll(cur)) pushToServer(cur, { type: 'auto' });
         }, 800);
     }
     return fits;
 }
 
-/**
- * Dipanggil di langkah terakhir alur perencanaan.
- * `draft.extend` -> hari baru ditambahkan di bawah itinerary yang tampil; selain itu membuat itinerary baru.
- */
-export function finishTrip(selected: Destination[], draft: TripDraft): Itinerary {
+export function finishTrip(selected: Destination[], draft: TripDraft, mealPool: Destination[] = []): Itinerary {
     const current = itineraryStore.get();
     if (draft.extend && current && current.days.length > 0) {
         const usable = draft.moveStay ? selected : selected.filter((d) => d.kind !== 'Accommodation');
-        const { itinerary, fromDay } = extendItinerary(current, usable, draft);
+        const { itinerary, fromDay } = extendItinerary(current, usable, draft, mealPool);
         saveExtendedItinerary(itinerary, fromDay);
         return itinerary;
     }
-    const built = buildItinerary(selected, draft);
+    const built = buildItinerary(selected, draft, mealPool);
     saveItinerary(built);
     return built;
+}
+
+export type SaveResult =
+    | { ok: true; name: string }
+    | { ok: false; reason: 'empty' | 'overflow' | 'network' | 'server'; message?: string };
+
+export async function saveCurrentItinerary(name: string): Promise<SaveResult> {
+    const start = itineraryStore.get();
+    if (!start || start.days.length === 0) return { ok: false, reason: 'empty' };
+    if (!fitsAll(start)) return { ok: false, reason: 'overflow' };
+    try {
+        await flushEdits();
+        const cur = itineraryStore.get() ?? start;
+        const id = cur.id ?? (await createOnServer(cur));
+        if (!id) return { ok: false, reason: 'network' };
+        const res = await api<{ id: string; name: string; savedAt: string }>(`/me/itineraries/${id}/save`, {
+            method: 'POST',
+            body: { name },
+        });
+        const now = itineraryStore.get();
+        if (now && now.createdAt === cur.createdAt) {
+            itineraryStore.set({ ...now, id, name: res.name, savedAt: Date.parse(res.savedAt) || Date.now() });
+        }
+        return { ok: true, name: res.name };
+    } catch (e) {
+        if (e instanceof ApiError) return { ok: false, reason: 'server', message: e.message };
+        return { ok: false, reason: 'network' };
+    }
+}
+
+export type SavedItinerary = {
+    id: string;
+    name: string;
+    savedAt: string;
+    travelers: number;
+    placeCount: number;
+    days: { title: string; places: string[] }[];
+};
+
+export async function fetchSavedItineraries(): Promise<SavedItinerary[]> {
+    const res = await api<{ data: SavedItinerary[] }>('/me/itineraries/saved');
+    return res.data;
+}
+
+export async function renameSavedItinerary(id: string, name: string): Promise<string> {
+    const res = await api<{ name: string }>(`/me/itineraries/${id}`, { method: 'PATCH', body: { name } });
+    const cur = itineraryStore.get();
+    if (cur?.id === id) itineraryStore.set({ ...cur, name: res.name });
+    return res.name;
+}
+
+export async function deleteSavedItinerary(id: string): Promise<void> {
+    await api(`/me/itineraries/${id}`, { method: 'DELETE' });
+    if (itineraryStore.get()?.id === id) itineraryStore.set(null);
 }
 
 export const resetItinerary = () => itineraryStore.set(null);
@@ -456,7 +515,7 @@ export function candidates(all: Destination[], draft: TripDraft): Destination[] 
 }
 
 export function preselect(list: Destination[], draft: TripDraft): string[] {
-    const budget = clampBudget(draft.budget);
+    const budget = draft.budget == null ? Number.POSITIVE_INFINITY : clampBudget(draft.budget);
     const nights = Math.max(1, draft.days - 1);
     const travelers = Math.max(1, draft.travelers);
     const maxStops = Math.max(2, draft.days * 3);
@@ -500,10 +559,6 @@ function annotateDay(day: Day, stay?: Destination): Day {
     return { ...day, stops, returnMinutes: back.minutes, returnKm: back.km };
 }
 
-/**
- * Total biaya: tempat yang dikunjungi + penginapan + transportasi.
- * Malam ke-i (akhir hari ke-i, kecuali hari terakhir) dibayar ke akomodasi hari itu, karena hari itu berakhir di sana.
- */
 function computeCost(days: Day[], fallbackStay: Destination | undefined, travelers: number, vehicleId?: string) {
     const nights = new Map<string, { stay: Destination; n: number }>();
     days.forEach((day, i) => {
@@ -549,13 +604,13 @@ function plannedToDays(plan: ReturnType<typeof planDays>, stay: Destination | un
 const totalHoursOf = (days: Day[]) =>
     Math.round(days.reduce((sum, day) => sum + day.stops.reduce((s, x) => s + x.duration, 0), 0) / 60);
 
-export function buildItinerary(selected: Destination[], draft: TripDraft): Itinerary {
+export function buildItinerary(selected: Destination[], draft: TripDraft, mealPool: Destination[] = []): Itinerary {
     const dayCount = Math.max(1, draft.days);
     const travelers = Math.max(1, draft.travelers);
     const stay = selected.find((d) => d.kind === 'Accommodation');
     const visits = selected.filter((d) => d.kind !== 'Accommodation');
 
-    const plan = planDays(visits, dayCount, stay ?? null, geoOf, { depart: draft.departMinutes, end: draft.returnMinutes });
+    const plan = planDays(visits, dayCount, stay ?? null, geoOf, { depart: draft.departMinutes, end: draft.returnMinutes }, mealPool);
     const days = plannedToDays(plan, stay);
     const vehicle = getVehicle(draft.vehicleId);
     const cost = computeCost(days, stay, travelers, vehicle.id);
@@ -574,15 +629,11 @@ export function buildItinerary(selected: Destination[], draft: TripDraft): Itine
     };
 }
 
-/**
- * Tambah `draft.days` hari di bawah hari yang sudah ada. Hari lama tidak diubah.
- * `selected` berisi tempat untuk hari baru; bila memuat akomodasi, hari baru mulai dan berakhir di sana
- * (pindah akomodasi). Tanpa akomodasi, hari baru memakai akomodasi hari terakhir.
- */
 export function extendItinerary(
     it: Itinerary,
     selected: Destination[],
     draft: TripDraft,
+    mealPool: Destination[] = [],
 ): { itinerary: Itinerary; fromDay: number; movedStay: boolean } {
     const fromDay = it.days.length;
     const lastStay = it.days.length > 0 ? stayOf(it, it.days[it.days.length - 1]) : it.stay;
@@ -591,10 +642,14 @@ export function extendItinerary(
     const movedStay = Boolean(picked && picked.id !== lastStay?.id);
     const visits = selected.filter((d) => d.kind !== 'Accommodation');
 
-    const plan = planDays(visits, Math.max(1, draft.days), stay ?? null, geoOf, {
-        depart: draft.departMinutes,
-        end: draft.returnMinutes,
-    });
+    const plan = planDays(
+        visits,
+        Math.max(1, draft.days),
+        stay ?? null,
+        geoOf,
+        { depart: draft.departMinutes, end: draft.returnMinutes },
+        mealPool,
+    );
     const days = [...it.days, ...plannedToDays(plan, stay)];
     const cost = computeCost(days, it.stay, it.travelers, it.vehicleId);
     const leftover = [...(it.unscheduled ?? []), ...plan.unscheduled];

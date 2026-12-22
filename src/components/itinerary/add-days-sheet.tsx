@@ -1,7 +1,3 @@
-/**
- * Lembar "Tambah hari": jumlah hari, jam berangkat/kembali, lalu pertanyaan pindah akomodasi.
- * Tempat: src/components/itinerary/add-days-sheet.tsx
- */
 import { useEffect, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -13,7 +9,7 @@ import { useLanguage } from '@/context/language';
 import { formatClock } from '@/lib/itinerary';
 import { DAY_EARLIEST, DAY_LATEST, DEFAULT_DEPART, DEFAULT_RETURN, MIN_WINDOW } from '@/lib/trip-planner';
 
-const MAX_TOTAL_DAYS = 21; // sama dengan server
+const MAX_TOTAL_DAYS = 21;
 const MAX_ADD = 7;
 const STEP = 30;
 
@@ -64,22 +60,6 @@ export function AddDaysSheet({
                             onPlus={() => setDays((d) => Math.min(maxAdd, d + 1))}
                             minusDisabled={days <= 1}
                             plusDisabled={days >= maxAdd}
-                        />
-                        <TimeStepper
-                            label={t('itin.depart')}
-                            value={formatClock(depart, language)}
-                            onMinus={() => setDepart((v) => Math.max(DAY_EARLIEST, v - STEP))}
-                            onPlus={() => setDepart((v) => Math.min(end - MIN_WINDOW, v + STEP))}
-                            minusDisabled={depart - STEP < DAY_EARLIEST}
-                            plusDisabled={end - (depart + STEP) < MIN_WINDOW}
-                        />
-                        <TimeStepper
-                            label={t('itin.return')}
-                            value={formatClock(end, language)}
-                            onMinus={() => setEnd((v) => Math.max(depart + MIN_WINDOW, v - STEP))}
-                            onPlus={() => setEnd((v) => Math.min(DAY_LATEST, v + STEP))}
-                            minusDisabled={end - STEP - depart < MIN_WINDOW}
-                            plusDisabled={end + STEP > DAY_LATEST}
                         />
                     </View>
 

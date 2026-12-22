@@ -27,6 +27,7 @@ import { fetchPopularDestinations, fetchWeather } from '@/lib/api';
 import { Avatar } from '@/components/profile/avatar';
 import { NewsCarousel } from '@/components/home/news-carousel';
 import { refreshNews } from '@/lib/news-api';
+import { TypingPlaceholder } from '@/components/home/typing-placeholder';
 
 type IconName = ComponentProps<typeof Ionicons>['name'];
 
@@ -106,9 +107,7 @@ export default function HomeScreen() {
                     style={({ pressed }) => [styles.search, pressed && styles.pressed]}
                 >
                     <Ionicons name="search" size={18} color={HOME.muted} />
-                    <Text style={styles.searchText} numberOfLines={1}>
-                        {t('home.search.placeholder')}
-                    </Text>
+                    <TypingPlaceholder style={styles.searchText}/>
                 </Pressable>
 
                 <NewsCarousel/>

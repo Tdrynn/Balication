@@ -105,7 +105,11 @@ export default function ChatbotScreen() {
     };
   }, []);
 
-  const NAV_CLEARANCE = 98;
+  const NAV_CLEARANCE = Platform.select({
+  ios: 30 + insets.bottom,
+  android: 100 + insets.bottom,
+  default: 98,
+});
   const rootRef = useRef<ComponentRef<typeof View>>(null);
   const [reserved, setReserved] = useState(0);
   const measureReserved = () => {

@@ -1,11 +1,3 @@
-/**
- * Kartu pengaturan satu hari: jam berangkat, jam kembali, dan total waktu dari berangkat sampai pulang.
- * Tempat: src/components/itinerary/day-summary.tsx
- *
- * Pemakaian di layar itinerary (per hari):
- *   <DaySummary day={day} onChange={(next) => replaceDay(index, next)} />
- * lalu panggil updateItinerary({ ...itinerary, days: [...] }) dari '@/lib/itinerary'.
- */
 import { StyleSheet, Text, View } from 'react-native';
 
 import { HOME } from '@/components/home/home-theme';

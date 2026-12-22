@@ -1,4 +1,3 @@
-/** Tempat: src/components/itinerary/time-stepper.tsx  — baris "label  nilai  [-] [+]" yang dipakai berulang. */
 import { Ionicons } from '@expo/vector-icons';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 

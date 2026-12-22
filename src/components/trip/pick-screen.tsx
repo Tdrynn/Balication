@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import type { ReactNode } from 'react';
-import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Cover } from '@/components/destination/cover';
@@ -12,6 +12,8 @@ import { useLanguage } from '@/context/language';
 import { localize, shortPrice, type Destination } from '@/lib/destinations';
 import type { SortMode } from '@/lib/trip-steps';
 import { useWishlist } from '@/lib/wishlist-store';
+import Animated from 'react-native-reanimated';
+import { ScrollFadeItem, useScrollFade } from '@/components/scroll-fade';
 
 const IMAGE_SIZE = 92;
 
@@ -42,90 +44,94 @@ export function PickScreen(p: Props) {
     const router = useRouter();
     const { t, language } = useLanguage();
     const wishlist = useWishlist();
+    const fade = useScrollFade();
 
     const renderItem = ({ item }: { item: Destination }) => {
         const checked = p.selectedIds.includes(item.id);
         const wished = wishlist.has(item.id);
         const distance = p.distanceText?.(item) ?? null;
         return (
-            <Pressable
-                accessibilityRole="checkbox"
-                accessibilityState={{ checked }}
-                onPress={() => p.onToggle(item.id)}
-                style={[styles.card, checked && styles.cardOn]}
-            >
-                <Cover uri={item.images[0]} kind={item.kind} width={IMAGE_SIZE} height={IMAGE_SIZE} radius={16} />
+            <ScrollFadeItem fade={fade} style={styles.itemWrap}>
 
-                <View style={styles.body}>
-                    <View style={styles.titleRow}>
-                        <Text style={styles.name} numberOfLines={1}>
-                            {item.name}
-                        </Text>
-                        <Pressable
-                            accessibilityRole="button"
-                            accessibilityLabel={wished ? t('card.removeWish') : t('card.addWish')}
-                            hitSlop={8}
-                            onPress={() => wishlist.toggle(item.id)}
-                        >
-                            <Ionicons
-                                name={wished ? 'heart' : 'heart-outline'}
-                                size={20}
-                                color={wished ? '#E53935' : HOME.muted}
-                            />
-                        </Pressable>
-                        <View style={[styles.box, checked && styles.boxOn]}>
-                            {checked && <Ionicons name="checkmark" size={14} color="#FFFFFF" />}
+                <Pressable
+                    accessibilityRole="checkbox"
+                    accessibilityState={{ checked }}
+                    onPress={() => p.onToggle(item.id)}
+                    style={[styles.card, checked && styles.cardOn]}
+                >
+                    <Cover uri={item.images[0]} kind={item.kind} width={IMAGE_SIZE} height={IMAGE_SIZE} radius={16} />
+
+                    <View style={styles.body}>
+                        <View style={styles.titleRow}>
+                            <Text style={styles.name} numberOfLines={1}>
+                                {item.name}
+                            </Text>
+                            <Pressable
+                                accessibilityRole="button"
+                                accessibilityLabel={wished ? t('card.removeWish') : t('card.addWish')}
+                                hitSlop={8}
+                                onPress={() => wishlist.toggle(item.id)}
+                            >
+                                <Ionicons
+                                    name={wished ? 'heart' : 'heart-outline'}
+                                    size={20}
+                                    color={wished ? '#E53935' : HOME.muted}
+                                />
+                            </Pressable>
+                            <View style={[styles.box, checked && styles.boxOn]}>
+                                {checked && <Ionicons name="checkmark" size={14} color="#FFFFFF" />}
+                            </View>
                         </View>
-                    </View>
 
-                    <View style={styles.row}>
-                        <Ionicons name="location" size={12} color={HOME.primary} />
-                        <Text style={styles.area} numberOfLines={1}>
-                            {item.area}
-                        </Text>
-                    </View>
-
-                    <View style={styles.pill}>
-                        <Text style={styles.pillText} numberOfLines={1}>
-                            {localize(item, language).category}
-                        </Text>
-                    </View>
-
-                    {distance ? (
                         <View style={styles.row}>
-                            <Ionicons name="car-outline" size={12} color={HOME.body} />
+                            <Ionicons name="location" size={12} color={HOME.primary} />
                             <Text style={styles.area} numberOfLines={1}>
-                                {distance}
+                                {item.area}
                             </Text>
                         </View>
-                    ) : null}
 
-                    <View style={styles.bottomRow}>
-                        <View style={styles.row}>
-                            <Ionicons name="star" size={12} color="#F0A93A" />
-                            <Text style={styles.rating}>{item.rating.toFixed(1)}/5</Text>
-                            <Text style={styles.price}>
-                                · {item.price === 0 ? t('filter.price.free') : shortPrice(item.price)}
-                                {item.kind === 'Accommodation' ? t('trip.perNight') : ''}
+                        <View style={styles.pill}>
+                            <Text style={styles.pillText} numberOfLines={1}>
+                                {localize(item, language).category}
                             </Text>
                         </View>
-                        <Pressable
-                            accessibilityRole="button"
-                            hitSlop={8}
-                            onPress={() => router.push({ pathname: '/destination/[id]', params: { id: item.id } })}
-                            style={styles.row}
-                        >
-                            <Text style={styles.detail}>{t('trip.viewDetail')}</Text>
-                            <Ionicons name="chevron-forward" size={14} color={HOME.title} />
-                        </Pressable>
+
+                        {distance ? (
+                            <View style={styles.row}>
+                                <Ionicons name="car-outline" size={12} color={HOME.body} />
+                                <Text style={styles.area} numberOfLines={1}>
+                                    {distance}
+                                </Text>
+                            </View>
+                        ) : null}
+
+                        <View style={styles.bottomRow}>
+                            <View style={styles.row}>
+                                <Ionicons name="star" size={12} color="#F0A93A" />
+                                <Text style={styles.rating}>{item.rating.toFixed(1)}/5</Text>
+                                <Text style={styles.price}>
+                                    · {item.price === 0 ? t('filter.price.free') : shortPrice(item.price)}
+                                    {item.kind === 'Accommodation' ? t('trip.perNight') : ''}
+                                </Text>
+                            </View>
+                            <Pressable
+                                accessibilityRole="button"
+                                hitSlop={8}
+                                onPress={() => router.push({ pathname: '/destination/[id]', params: { id: item.id } })}
+                                style={styles.row}
+                            >
+                                <Text style={styles.detail}>{t('trip.viewDetail')}</Text>
+                                <Ionicons name="chevron-forward" size={14} color={HOME.title} />
+                            </Pressable>
+                        </View>
                     </View>
-                </View>
-            </Pressable>
+                </Pressable>
+            </ScrollFadeItem>
         );
     };
 
     const list = (
-        <View>
+        <View style={styles.listHeader}>
             {p.header}
             {p.sort ? (
                 <View style={styles.sortRow}>
@@ -195,17 +201,18 @@ export function PickScreen(p: Props) {
                     </Pressable>
                 </View>
             ) : (
-                <FlatList
+                <Animated.FlatList
                     data={p.items}
+                    onScroll={fade.onScroll}
+                    scrollEventThrottle={16}
+                    onLayout={fade.onLayout}
                     keyExtractor={(item) => item.id}
                     renderItem={renderItem}
                     extraData={p.selectedIds}
                     showsVerticalScrollIndicator={false}
                     ListHeaderComponent={list}
-                    ItemSeparatorComponent={() => <View style={styles.separator} />}
                     ListEmptyComponent={<Text style={styles.empty}>{p.emptyText}</Text>}
                     contentContainerStyle={{
-                        paddingHorizontal: SIDE,
                         paddingTop: 6,
                         paddingBottom: insets.bottom + 110,
                     }}
@@ -312,11 +319,12 @@ const styles = StyleSheet.create({
     rating: { color: HOME.body, fontSize: 11 },
     price: { color: HOME.muted, fontSize: 11 },
     detail: { color: HOME.title, fontSize: 12, fontWeight: '600' },
-    separator: { height: 12 },
     state: { alignItems: 'center', gap: 10, paddingTop: 60, paddingHorizontal: 30 },
     errorText: { color: HOME.error, fontSize: 13, textAlign: 'center' },
     link: { color: HOME.primary, fontSize: 14, fontWeight: '700' },
-    empty: { paddingTop: 40, color: HOME.muted, fontSize: 13, textAlign: 'center' },
+    itemWrap: { paddingHorizontal: SIDE, paddingBottom: 8 },
+    listHeader: { paddingHorizontal: SIDE },
+    empty: { paddingTop: 40, paddingHorizontal: SIDE, color: HOME.muted, fontSize: 13, textAlign: 'center' },
     footer: {
         position: 'absolute',
         left: 0,

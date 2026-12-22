@@ -13,27 +13,31 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { FadeItem } from '@/components/fade-item';
+import { HOME, SIDE } from '@/components/home/home-theme';
 import { FilterToggle, animateLayout } from '@/components/search/filter-toggle';
 import { OptionSheet } from '@/components/search/option-sheet';
 import { ResultCard } from '@/components/search/result-card';
-import { HOME, SIDE } from '@/components/home/home-theme';
 import { ResultListSkeleton } from '@/components/skeleton';
 import { useLanguage } from '@/context/language';
 import { useRemote } from '@/hooks/use-remote';
 import {
   KINDS,
-  categoryLabelMap,
-  categoryParts,
   PRICE_OPTIONS,
   RATING_OPTIONS,
+  categoryLabelMap,
+  categoryParts,
   fetchDestinations,
   type Kind,
   type Option,
 } from '@/lib/destinations';
 import { REGENCIES } from '@/lib/regencies';
 import { regencyLabel } from '@/lib/regency-label';
+import { searchDestinations } from '@/lib/search-match';
 import type { TranslationKey } from '@/lib/translations';
 import { useWishlist } from '@/lib/wishlist-store';
+import Animated from 'react-native-reanimated';
+import { ScrollFadeItem, useScrollFade } from '@/components/scroll-fade';
 
 type KindFilter = 'All' | Kind;
 type SheetName = 'category' | 'location' | 'price' | 'rating' | null;
@@ -91,6 +95,7 @@ export default function SearchScreen() {
   const [ratingId, setRatingId] = useState(ANY);
   const [sheet, setSheet] = useState<SheetName>(null);
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const fade = useScrollFade();
 
   const destinations = useRemote(fetchDestinations);
   const all = destinations.data ?? [];
@@ -112,22 +117,19 @@ export default function SearchScreen() {
   const labelOf = (options: Option[], id: string, fallback: string) =>
     id === ANY ? fallback : (options.find((o) => o.id === id)?.label ?? fallback);
 
-  const text = query.trim().toLowerCase();
   const price = PRICE_OPTIONS.find((o) => o.id === priceId) ?? PRICE_OPTIONS[0];
   const minRating = RATING_OPTIONS.find((o) => o.id === ratingId)?.min ?? 0;
 
-  const results = all.filter((d) => {
+  const filtered = all.filter((d) => {
     if (kind !== 'All' && d.kind !== kind) return false;
     if (category !== ANY && !categoryParts(d.category).includes(category)) return false;
     if (regencyId !== ANY && d.regencyId !== regencyId) return false;
     if (!price.test(d.price)) return false;
     if (d.rating < minRating) return false;
-    if (!text) return true;
-    return [d.name, d.area, d.category, d.description, ...d.tags, d.translations?.id?.category, d.translations?.id?.description, ...(d.translations?.id?.tags ?? [])]
-      .join(' ')
-      .toLowerCase()
-      .includes(text);
+    return true;
   });
+
+  const results = query.trim() ? searchDestinations(filtered, query) : filtered;
 
   const activeCount = [
     kind !== 'All',
@@ -314,33 +316,20 @@ export default function SearchScreen() {
           </Pressable>
         </View>
       ) : (
-        <FlatList
+        <Animated.FlatList
           data={results}
-          keyExtractor={(item) => item.id}
-          keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="on-drag"
-          showsVerticalScrollIndicator={false}
-          ListHeaderComponent={
-            <View style={styles.countRow}>
-              {header}
-            </View>
-          }
-          ListEmptyComponent={
-            <View style={styles.empty}>
-              <Ionicons name="search-outline" size={40} color={HOME.muted} />
-              <Text style={styles.emptyTitle}>{t('search.empty.title')}</Text>
-              <Text style={styles.emptyText}>{t('search.empty.text')}</Text>
-            </View>
-          }
-          ItemSeparatorComponent={() => <View style={styles.separator} />}
-          contentContainerStyle={[styles.list, { paddingBottom: insets.bottom + 24 }]}
+          onScroll={fade.onScroll}
+          scrollEventThrottle={16}
+          onLayout={fade.onLayout}
           renderItem={({ item }) => (
-            <ResultCard
-              destination={item}
-              wished={wishlist.has(item.id)}
-              onPress={() => open(item.id)}
-              onToggleWish={() => wishlist.toggle(item.id)}
-            />
+            <ScrollFadeItem fade={fade} style={styles.item}>
+              <ResultCard
+                destination={item}
+                wished={wishlist.has(item.id)}
+                onPress={() => open(item.id)}
+                onToggleWish={() => wishlist.toggle(item.id)}
+              />
+            </ScrollFadeItem>
           )}
         />
       )}
@@ -350,7 +339,7 @@ export default function SearchScreen() {
         title={activeSheet?.title ?? ''}
         options={activeSheet?.options ?? []}
         selectedId={activeSheet?.selectedId ?? ANY}
-        onSelect={activeSheet?.onSelect ?? (() => {})}
+        onSelect={activeSheet?.onSelect ?? (() => { })}
         onClose={() => setSheet(null)}
       />
     </View>
@@ -449,6 +438,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     marginBottom: 12,
+    paddingHorizontal: SIDE,
   },
   count: {
     color: HOME.primary,
@@ -461,11 +451,11 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   list: {
-    paddingHorizontal: SIDE,
     paddingTop: 4,
   },
-  separator: {
-    height: 12,
+  item: {
+    paddingHorizontal: SIDE,
+    paddingBottom: 8,
   },
   state: {
     flex: 1,

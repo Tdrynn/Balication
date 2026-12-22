@@ -109,7 +109,7 @@ export default function TripStayScreen() {
       onRetry={reload}
       selectedIds={stayId ? [stayId] : []}
       onToggle={(id) => setPicked(stayId === id ? null : id)}
-      header={<VehicleChooser value={vehicleId} onChange={setVehicleId} travelers={draft.travelers} />}
+      header={draft.extend ? undefined : <VehicleChooser value={vehicleId} onChange={setVehicleId} travelers={draft.travelers} />}
       emptyText={t('trip.rec.empty')}
       nextLabel={t('trip.next')}
       onNext={() => go(stayId)}

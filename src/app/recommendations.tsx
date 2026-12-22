@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { FlatList, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { HOME, SIDE } from '@/components/home/home-theme';
@@ -13,6 +13,8 @@ import { useRemote } from '@/hooks/use-remote';
 import { fetchDestinations } from '@/lib/destinations';
 import { findCategory, recommend } from '@/lib/preference-categories';
 import { useWishlist } from '@/lib/wishlist-store';
+import Animated from 'react-native-reanimated';
+import { ScrollFadeItem, useScrollFade } from '@/components/scroll-fade';
 
 export default function RecommendationsScreen() {
   const insets = useSafeAreaInsets();
@@ -21,6 +23,7 @@ export default function RecommendationsScreen() {
   const { categories } = usePreferences();
   const wishlist = useWishlist();
   const { data, loading, error, reload } = useRemote(fetchDestinations);
+  const fade = useScrollFade();
 
   const items = recommend(data ?? [], categories, Number.POSITIVE_INFINITY);
 
@@ -81,16 +84,18 @@ export default function RecommendationsScreen() {
           </Pressable>
         </View>
       ) : (
-        <FlatList
+        <Animated.FlatList
           data={items}
+          onScroll={fade.onScroll}
+          scrollEventThrottle={16}
+          onLayout={fade.onLayout}
           keyExtractor={(item) => item.destination.id}
           showsVerticalScrollIndicator={false}
           ListHeaderComponent={chips}
           ListEmptyComponent={<Text style={styles.empty}>{t('foryou.empty')}</Text>}
-          ItemSeparatorComponent={() => <View style={styles.separator} />}
           contentContainerStyle={{ paddingBottom: insets.bottom + 24 }}
           renderItem={({ item }) => (
-            <View style={styles.item}>
+            <ScrollFadeItem fade={fade} style={styles.item}>
               <ResultCard
                 destination={item.destination}
                 wished={wishlist.has(item.destination.id)}
@@ -102,7 +107,7 @@ export default function RecommendationsScreen() {
                 }
                 onToggleWish={() => wishlist.toggle(item.destination.id)}
               />
-            </View>
+            </ScrollFadeItem>
           )}
         />
       )}
@@ -157,12 +162,7 @@ const styles = StyleSheet.create({
   },
   item: {
     paddingHorizontal: SIDE,
-  },
-  separator: {
-    height: 12,
-  },
-  loader: {
-    marginTop: 60,
+    paddingBottom: 8,
   },
   state: {
     alignItems: 'center',
