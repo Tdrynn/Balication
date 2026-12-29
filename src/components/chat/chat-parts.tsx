@@ -126,7 +126,7 @@ function PlaceCard({ place }: { place: Place }) {
             onPress={() => router.push({ pathname: '/destination/[id]', params: { id: place.id } })}
             style={({ pressed }) => [styles.card, pressed && { opacity: 0.85 }]}
         >
-            <View style={styles.card}>
+            <View>
                 <View style={styles.cardImageWrap}>
                     {place.imageUrl ? (
                         <Image

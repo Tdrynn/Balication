@@ -40,11 +40,13 @@ export default function TripPreferencesScreen() {
     const [travelers, setTravelers] = useState(draft.travelers);
     const [sheet, setSheet] = useState<'location' | 'duration' | 'travelers' | null>(null);
     const [showError, setShowError] = useState(false);
+    const [budgetTouched, setBudgetTouched] = useState(false);
 
     const toggle = <T,>(list: T[], item: T) =>
         list.includes(item) ? list.filter((x) => x !== item) : [...list, item];
 
-    const budgetOk = budget;
+    const budgetOk = budget != null && budget >= MIN_BUDGET;
+    const budgetShowError = (showError || budgetTouched) && !budgetOk;
     const ready = categories.length > 0 && budgetOk && days > 0 && travelers > 0;
 
     const onBudgetChange = (text: string) => {
@@ -142,12 +144,13 @@ export default function TripPreferencesScreen() {
                 </Pressable>
 
                 <Text style={styles.label}>{t('trip.budget')}</Text>
-                <View style={[styles.field, showError && !budgetOk && styles.fieldError]}>
+                <View style={[styles.field, budgetShowError && styles.fieldError]}>
                     <Text style={styles.currency}>Rp</Text>
                     <TextInput
                         style={styles.input}
                         value={budgetText}
                         onChangeText={onBudgetChange}
+                        onBlur={() => setBudgetTouched(true)}
                         keyboardType="number-pad"
                         placeholder={t('trip.budget.placeholder')}
                         placeholderTextColor={HOME.muted}
@@ -155,7 +158,13 @@ export default function TripPreferencesScreen() {
                     />
                 </View>
                 <Text style={styles.hint}>{t('trip.budget.hint')}</Text>
-                {showError && !budgetOk ? <Text style={styles.error}>{t('trip.error.budget')}</Text> : null}
+                {budgetShowError ? (
+                    <Text style={styles.error}>
+                        {budgetText.length > 0
+                            ? t('trip.budget.min', { min: MIN_BUDGET.toLocaleString('id-ID') })
+                            : t('trip.error.budget')}
+                    </Text>
+                ) : null}
 
                 <Text style={styles.label}>{t('trip.duration')}</Text>
                 <Pressable accessibilityRole="button" onPress={() => setSheet('duration')} style={styles.field}>

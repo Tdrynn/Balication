@@ -12,10 +12,11 @@ export default function AppTabs() {
   return (
     <NativeTabs
       backgroundColor={colors.background}
-      indicatorColor={colors.backgroundElement}
-      labelVisibilityMode='unlabeled'>
+      tintColor="#0F6B30"
+      indicatorColor="#0F6B3020"
+      labelVisibilityMode="unlabeled">
       <NativeTabs.Trigger name="home">
-        <NativeTabs.Trigger.Label >{t('tab.home')}</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Label>{t('tab.home')}</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon
           src={require('@/assets/images/tabIcons/home.png')}
           renderingMode="template"
@@ -50,7 +51,7 @@ export default function AppTabs() {
         <NativeTabs.Trigger.Label>{t('tab.profile')}</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon
           src={require('@/assets/images/tabIcons/profile.png')}
-          renderingMode='template'
+          renderingMode="template"
         />
       </NativeTabs.Trigger>
     </NativeTabs>

@@ -28,7 +28,7 @@ const PALETTES = {
     shade: '#5A6662',
     lensOutline: 'rgba(60, 72, 68, 0.22)',
     inactive: '#141818',
-    active: '#0070F0',
+    active: '#0F6B30',
   },
   dark: {
     glass: 'rgba(44, 44, 46, 0.78)',

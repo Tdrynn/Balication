@@ -23,6 +23,7 @@ import {
   stopCost,
   updateItinerary,
   useItinerary,
+  moveStop,
   type Day,
   type Itinerary,
   type Stop,
@@ -190,6 +191,32 @@ function StopCard({ stop, trip, onPress }: { stop: Stop; trip: Itinerary; onPres
   );
 }
 
+function MoveButton({
+  icon,
+  label,
+  disabled,
+  onPress,
+}: {
+  icon: IconName;
+  label: string;
+  disabled: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      disabled={disabled}
+      onPress={onPress}
+      hitSlop={6}
+      style={({ pressed }) => [styles.moveBtn, disabled && styles.moveBtnOff, pressed && styles.pressed]}
+    >
+      <Ionicons name={icon} size={16} color={HOME.title} />
+      <Text style={styles.moveText}>{label}</Text>
+    </Pressable>
+  );
+}
+
 function TravelRow({ label, withLine, icon }: { label: string; withLine: boolean; icon: IconName }) {
   return (
     <View style={styles.timelineRow}>
@@ -317,8 +344,19 @@ function DayCard({
 
               <StopCard stop={stop} trip={trip} onPress={() => onOpen(stop.destination.id)} />
               {editing ? (
-                <View style={styles.durationPanel}>
-                  <StopDuration stop={stop} onChange={(m) => onChange(setStopDuration(day, i, m))} />
+                <View style={styles.moveRow}>
+                  <MoveButton
+                    icon="arrow-up"
+                    label={t('itin.moveUp')}
+                    disabled={i === 0}
+                    onPress={() => onChange(moveStop(day, i, i - 1, stay))}
+                  />
+                  <MoveButton
+                    icon="arrow-down"
+                    label={t('itin.moveDown')}
+                    disabled={i === day.stops.length - 1}
+                    onPress={() => onChange(moveStop(day, i, i + 1, stay))}
+                  />
                 </View>
               ) : null}
             </View>
@@ -625,4 +663,19 @@ const styles = StyleSheet.create({
   pair: { flexDirection: 'row', gap: 10 },
   secondaryBtn: { flex: 1, height: 48, borderRadius: 24, borderWidth: 1.5, borderColor: HOME.title, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
   secondaryText: { color: HOME.title, fontSize: 14, fontWeight: '800' },
+  moveRow: { flexDirection: 'row', gap: 8, marginTop: 6 },
+  moveBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+    height: 34,
+    borderRadius: 17,
+    borderWidth: 1,
+    borderColor: HOME.border,
+    backgroundColor: HOME.card,
+  },
+  moveBtnOff: { opacity: 0.4 },
+  moveText: { color: HOME.title, fontSize: 12, fontWeight: '700' },
 });

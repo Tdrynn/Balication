@@ -15,7 +15,7 @@
       "package": "com.balication.app",
       "adaptiveIcon": {
         "foregroundImage": "./assets/images/adaptive-icon.png",
-        "backgroundColor": "#E6F4FE"
+        "backgroundColor": "#FFFFFF"
       },
       "predictiveBackGestureEnabled": false
     },
@@ -28,9 +28,9 @@
       [
         "expo-splash-screen",
         {
-          "image": "./assets/images/splash-icon.png",
+          "image": "./assets/images/splash-empty.png",
           "backgroundColor": "#DCEAF6",
-          "imageWidth": 320,
+          "imageWidth": 200,
           "resizeMode": "contain"
         }
       ],

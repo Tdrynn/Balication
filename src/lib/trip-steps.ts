@@ -1,12 +1,12 @@
 import type { Destination } from '@/lib/destinations';
 import {
-    clampBudget,
     candidates,
+    clampBudget,
     geoOf,
     stopCost,
     type TripDraft,
 } from '@/lib/itinerary';
-import { haversineKm, isDining, leg } from '@/lib/trip-planner';
+import { getVehicle, haversineKm, isDining, leg, transportCostFor } from '@/lib/trip-planner';
 
 export const MAX_AUTO_MINUTES_FROM_STAY = 90;
 export const MAX_AUTO_MINUTES_FOR_MEAL = 30;
@@ -58,23 +58,45 @@ export function sortBy(list: Destination[], mode: SortMode, anchors: Destination
     return [...list].sort((a, b) => dist(a) - dist(b) || b.rating - a.rating);
 }
 
-const budgetPerPerson = (draft: TripDraft) =>
-    clampBudget(draft.budget);
+const budgetTotal = (draft: TripDraft) => clampBudget(draft.budget ?? 0);
 const nightsOf = (draft: TripDraft) => Math.max(1, draft.days - 1);
 const travelersOf = (draft: TripDraft) => Math.max(1, draft.travelers);
-const perPerson = (d: Destination, draft: TripDraft) =>
-    stopCost(d, travelersOf(draft), nightsOf(draft)) / travelersOf(draft);
+export const costOf = (d: Destination, draft: TripDraft) =>
+    stopCost(d, travelersOf(draft), nightsOf(draft));
+
+const ESTIMATED_KM_PER_DAY = 30;
+
+export const transportEstimate = (draft: TripDraft): number =>
+    transportCostFor(
+        getVehicle(draft.vehicleId),
+        Array.from({ length: Math.max(1, draft.days) }, () => ESTIMATED_KM_PER_DAY),
+        travelersOf(draft),
+    );
 
 export function preselectStay(list: Destination[], draft: TripDraft): string | null {
-    const cap = budgetPerPerson(draft) / 2;
-    return list.find((d) => perPerson(d, draft) <= cap)?.id ?? null;
+    const cap = budgetTotal(draft) / 2;
+    return list.find((d) => costOf(d, draft) <= cap)?.id ?? null;
 }
 
 export function budgetLeft(all: Destination[], draft: TripDraft, chosenIds: string[]): number {
     const spent = all
         .filter((d) => chosenIds.includes(d.id))
-        .reduce((sum, d) => sum + perPerson(d, draft), 0);
-    return budgetPerPerson(draft) - spent;
+        .reduce((sum, d) => sum + costOf(d, draft), 0);
+    return budgetTotal(draft) - spent - transportEstimate(draft);
+}
+
+export function vehicleFits(
+    all: Destination[],
+    draft: TripDraft,
+    vehicleId: string,
+    chosenIds: string[],
+    reserve: number,
+): boolean {
+    return budgetLeft(all, { ...draft, vehicleId }, chosenIds) - reserve >= 0;
+}
+
+export function cheapestCost(list: Destination[], draft: TripDraft): number {
+    return list.length === 0 ? 0 : Math.min(...list.map((d) => costOf(d, draft)));
 }
 
 export function preselectDestinations(
@@ -82,12 +104,13 @@ export function preselectDestinations(
     draft: TripDraft,
     stay: Destination | null,
     all: Destination[],
+    reserve = 0,
 ): string[] {
-    let budget = budgetLeft(all, draft, stay ? [stay.id] : []);
+    let budget = budgetLeft(all, draft, stay ? [stay.id] : []) - reserve;
     const maxStops = Math.max(2, draft.days * 3);
     const chosen: string[] = [];
     const take = (d: Destination) => {
-        const cost = perPerson(d, draft);
+        const cost = costOf(d, draft);
         if (chosen.length >= maxStops || cost > budget || chosen.includes(d.id)) return;
         budget -= cost;
         chosen.push(d.id);
@@ -111,7 +134,7 @@ export function preselectDining(
     const chosen: string[] = [];
     let left = budget;
     const take = (d: Destination) => {
-        const cost = perPerson(d, draft);
+        const cost = costOf(d, draft);
         if (chosen.length >= Math.max(1, draft.days) || cost > left || chosen.includes(d.id)) return;
         left -= cost;
         chosen.push(d.id);

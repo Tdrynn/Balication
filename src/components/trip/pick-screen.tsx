@@ -37,6 +37,9 @@ type Props = {
     onNext: () => void;
     skipLabel?: string;
     onSkip?: () => void;
+    isBlocked?: (d: Destination) => boolean;
+    onBlocked?: (d: Destination) => void;
+    summary?: ReactNode;
 };
 
 export function PickScreen(p: Props) {
@@ -50,14 +53,15 @@ export function PickScreen(p: Props) {
         const checked = p.selectedIds.includes(item.id);
         const wished = wishlist.has(item.id);
         const distance = p.distanceText?.(item) ?? null;
+        const blocked = !checked && (p.isBlocked?.(item) ?? false);
         return (
             <ScrollFadeItem fade={fade} style={styles.itemWrap}>
 
                 <Pressable
                     accessibilityRole="checkbox"
-                    accessibilityState={{ checked }}
-                    onPress={() => p.onToggle(item.id)}
-                    style={[styles.card, checked && styles.cardOn]}
+                    accessibilityState={{ checked, disabled: blocked }}
+                    onPress={() => (blocked ? p.onBlocked?.(item) : p.onToggle(item.id))}
+                    style={[styles.card, checked && styles.cardOn, blocked && styles.cardBlocked]}
                 >
                     <Cover uri={item.images[0]} kind={item.kind} width={IMAGE_SIZE} height={IMAGE_SIZE} radius={16} />
 
@@ -189,6 +193,8 @@ export function PickScreen(p: Props) {
                 ))}
             </View>
 
+            {p.summary ? <View style={styles.sticky}>{p.summary}</View> : null}
+
             {!p.items && p.loading ? (
                 <ResultListSkeleton />
             ) : !p.items ? (
@@ -257,6 +263,7 @@ const styles = StyleSheet.create({
     },
     step: { color: HOME.primary, fontSize: 12, fontWeight: '700' },
     title: { color: HOME.title, fontSize: 22, fontWeight: '800' },
+    sticky: { paddingHorizontal: SIDE, paddingTop: 4 },
     subtitle: { color: HOME.body, fontSize: 13 },
     progress: { flexDirection: 'row', gap: 6, paddingHorizontal: SIDE, paddingBottom: 10 },
     progressBar: { flex: 1, height: 4, borderRadius: 2, backgroundColor: HOME.border },
@@ -285,6 +292,7 @@ const styles = StyleSheet.create({
         backgroundColor: HOME.card,
     },
     cardOn: { borderColor: HOME.primary },
+    cardBlocked: { opacity: 0.45 },
     body: { flex: 1, gap: 4 },
     titleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
     name: { flex: 1, color: HOME.title, fontSize: 15, fontWeight: '800' },

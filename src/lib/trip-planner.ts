@@ -49,6 +49,34 @@ const LUNCH_BEFORE_ARRIVAL = 12 * 60 + 45;
 const LUNCH_BEFORE_END = 13 * 60 + 30;
 const DINNER_EARLIEST = 18 * 60;
 
+export type DaySlot = 'morning' | 'any' | 'sunset' | 'evening';
+
+const SUNSET_RE = /sunset|senja/i;
+const SUNRISE_RE = /sunrise|matahari terbit/i;
+const EVENING_RE = /night market|pasar malam|nightlife|kecak|fire dance|night safari/i;
+const BEACH_RE = /beach|pantai/i;
+const WEST_COAST_LNG = 115.19;
+
+export const SUNSET_EARLIEST = 16 * 60 + 15;
+export const EVENING_EARLIEST = 18 * 60;
+
+const SLOT_RANK: Record<DaySlot, number> = { morning: 0, any: 1, sunset: 2, evening: 3 };
+
+export function slotOf(d: Destination): DaySlot {
+    if (isDining(d) || d.kind === 'Accommodation') return 'any';
+    const text = `${d.name} ${d.category} ${d.tags.join(' ')} ${d.description}`;
+    if (EVENING_RE.test(text)) return 'evening';
+    if (SUNRISE_RE.test(text)) return 'morning';
+    if (SUNSET_RE.test(text)) return 'sunset';
+    if (BEACH_RE.test(d.category) && d.longitude != null && d.longitude < WEST_COAST_LNG) return 'sunset';
+    return 'any';
+}
+
+export function earliestOf(d: Destination): number {
+    const slot = slotOf(d);
+    return slot === 'sunset' ? SUNSET_EARLIEST : slot === 'evening' ? EVENING_EARLIEST : 0;
+}
+
 const durationOf = (d: Destination) => (isDining(d) ? MEAL_MINUTES : VISIT_MINUTES[d.kind]);
 
 export const maxStayOf = (d: Destination): number =>
@@ -396,6 +424,18 @@ allVisits: Destination[], days: number, stay: Destination | null, geo: Geo, wind
     return { days: [], unscheduled };
 }
 
+function arrangeByTime(seg: Destination[], anchor: Destination | null, geo: Geo): Destination[] {
+    const morning = seg.filter((d) => slotOf(d) === 'morning');
+    const tail = seg
+        .filter((d) => SLOT_RANK[slotOf(d)] >= SLOT_RANK.sunset)
+        .sort((a, b) => SLOT_RANK[slotOf(a)] - SLOT_RANK[slotOf(b)]);
+    if (morning.length + tail.length === 0) return seg;
+    const head = orderStops(morning, anchor, geo);
+    const from = head.length > 0 ? head[head.length - 1] : anchor;
+    const middle = orderStops(seg.filter((d) => slotOf(d) === 'any'), from, geo);
+    return [...head, ...middle, ...tail];
+}
+
 function schedule(
     seg: Destination[],
     stay: Destination | null,
@@ -417,8 +457,9 @@ function schedule(
         prev = destination;
     };
 
+    const ordered = arrangeByTime(seg, stay, geo);
     let lunchDone = !lunch;
-    for (const destination of seg) {
+    for (const destination of ordered) {
         if (!lunchDone) {
             const arrive = time + (prev ? leg(prev, destination, geo).minutes : 0);
             if (
@@ -430,7 +471,7 @@ function schedule(
                 lunchDone = true;
             }
         }
-        add(destination);
+        add(destination, earliestOf(destination));
     }
     if (!lunchDone) add(lunch, LUNCH_EARLIEST);
     if (dinner) add(dinner, DINNER_EARLIEST);

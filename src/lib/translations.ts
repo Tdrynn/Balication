@@ -224,7 +224,7 @@ const en = {
     'trip.budget.custom': 'Or enter a custom budget',
     'trip.budget.placeholder': 'e.g. 2,000,000',
     'trip.budget.hint': 'This budget is calculated on a per-person basis for the duration of the trip, in Indonesian Rupiah (IDR).',
-    'trip.error.budget': 'this budget is calculated per person in Indonesian Rupiah (IDR).',
+    'trip.error.budget': 'Enter a minimum budget of IDR 300,000.',
     'trip.duration': 'Trip Duration',
     'trip.duration.placeholder': 'How long are you planning to explore Bali?',
     'trip.day.one': '{count} day',
@@ -414,6 +414,14 @@ const en = {
     'hist.err.overflow': 'Some days run past the return time. Fix them before saving.',
     'trip.departure': 'Depart',
     'itin.visitRange': 'Arrive {from}, leave {to}',
+    'trip.dining.required': 'Choose at least 1 place to eat to continue.',
+    'trip.overBudget': 'Exceeds your remaining budget.',
+    'trip.budgetLeft': 'Budget left',
+    'trip.budget.min': 'Minimum budget is Rp {min}.',
+    'trip.budgetTransport': 'Estimated transport',
+    'trip.budgetReserved': 'Reserved for next steps',
+    'itin.moveUp': 'Move up',
+    'itin.moveDown': 'Move down',
 };
 
 export type TranslationKey = keyof typeof en;
@@ -637,7 +645,7 @@ const id: Record<TranslationKey, string> = {
     'trip.budget.placeholder': 'mis. 2.000.000',
     'trip.budget.hint': 'Anggaran ini dihitung berdasarkan jumlah orang untuk keseluruhan durasi perjalanan, dalam mata uang Rupiah (IDR).',
     'trip.budget.custom': 'Atau masukkan anggaran sendiri',
-    'trip.error.budget': 'Masukkan anggaran antara Rp 100.000 dan Rp 5.000.000.',
+    'trip.error.budget': 'Masukkan anggaran minimal Rp 300.000.',
     'trip.duration': 'Lama Perjalanan',
     'trip.duration.placeholder': 'Berapa lama Anda ingin menjelajahi Bali?',
     'trip.day.one': '{count} hari',
@@ -826,6 +834,14 @@ const id: Record<TranslationKey, string> = {
     'hist.err.overflow': 'Ada hari yang melewati jam kembali. Perbaiki dulu sebelum menyimpan.',
     'trip.departure': 'Berangkat',
     'itin.visitRange': 'Tiba {from}, keluar {to}',
+    'trip.dining.required': 'Pilih minimal 1 tempat makan untuk melanjutkan.',
+    'trip.overBudget': 'Melebihi sisa budget Anda.',
+    'trip.budgetLeft': 'Sisa budget',
+    'trip.budget.min': 'Budget minimal Rp {min}.',
+    'trip.budgetTransport': 'Estimasi transportasi',
+    'trip.budgetReserved': 'Dicadangkan untuk pilihan berikutnya',
+    'itin.moveUp': 'Pindah ke atas',
+    'itin.moveDown': 'Pindah ke bawah',
 };
 
 export const translations: Record<Language, Record<TranslationKey, string>> = { en, id };

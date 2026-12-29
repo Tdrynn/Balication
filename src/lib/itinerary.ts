@@ -16,6 +16,8 @@ import {
     clampWindow,
     dayEndMinutes,
     dayFits,
+    dayWindowOf,
+    earliestOf,
     getVehicle,
     leg,
     planDays,
@@ -25,7 +27,8 @@ import {
     type TimedDay,
 } from '@/lib/trip-planner';
 
-export const MIN_BUDGET = 100_000;
+export const MIN_BUDGET = 300_000;
+export const isBudgetValid = (n: number | null) =>n != null && n >= MIN_BUDGET;
 
 export function parseBudget(text: string): number {
     const n = parseInt(text.replace(/\D/g, ''), 10);
@@ -394,9 +397,20 @@ async function flushEdits(): Promise<void> {
     if (cur?.id && fitsAll(cur)) await api(`/me/itineraries/${cur.id}`, { method: 'PUT', body: toServer(cur) });
 }
 
+function withTransport(it: Itinerary): Itinerary {
+    if (it.transportCost === undefined) return it;
+    const transport = transportCostFor(getVehicle(it.vehicleId), it.days.map(dayKm), it.travelers);
+    return {
+        ...it,
+        totalKm: sumKm(it.days),
+        transportCost: transport,
+        totalCost: it.totalCost - it.transportCost + transport,
+    };
+}
+
 export function updateItinerary(next: Itinerary): boolean {
     const hours = totalHoursOf(next.days);
-    const value = { ...next, totalHours: hours };
+    const value = withTransport({ ...next, totalHours: hours });
     itineraryStore.set(value);
     if (editTimer) clearTimeout(editTimer);
     const fits = fitsAll(value);
@@ -557,6 +571,22 @@ function annotateDay(day: Day, stay?: Destination): Day {
     const last = stops[stops.length - 1];
     const back = stay && last ? leg(last.destination, stay, geoOf) : { km: 0, minutes: 0 };
     return { ...day, stops, returnMinutes: back.minutes, returnKm: back.km };
+}
+
+export function moveStop(day: Day, from: number, to: number, fallbackStay?: Destination): Day {
+    if (from === to || to < 0 || to >= day.stops.length) return day;
+    const stops = [...day.stops];
+    const [moved] = stops.splice(from, 1);
+    stops.splice(to, 0, moved);
+    const annotated = annotateDay({ ...day, stops }, day.stay ?? fallbackStay);
+    let time = dayWindowOf(annotated).depart;
+    const timed = annotated.stops.map((s) => {
+        time = Math.max(time + (s.travelMinutes ?? 0), earliestOf(s.destination));
+        const start = time;
+        time += s.duration;
+        return { ...s, start };
+    });
+    return { ...annotated, stops: timed };
 }
 
 function computeCost(days: Day[], fallbackStay: Destination | undefined, travelers: number, vehicleId?: string) {
