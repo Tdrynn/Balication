@@ -62,7 +62,7 @@ export function DaySummary({ day, onChange }: { day: Day; onChange: (next: Day) 
 }
 
 const styles = StyleSheet.create({
-    card: { backgroundColor: HOME.card, borderRadius: 16, borderWidth: 1, borderColor: HOME.border, paddingHorizontal: 14, paddingVertical: 8, gap: 2 },
+    card: { backgroundColor: HOME.card, borderRadius: 16, borderWidth: 1, borderColor: HOME.border, paddingHorizontal: 14, paddingVertical: 8, gap: 1 },
     bar: { height: 8, borderRadius: 4, backgroundColor: HOME.bg, overflow: 'hidden', marginTop: 8 },
     fill: { height: '100%', borderRadius: 4, backgroundColor: HOME.primary },
     fillOver: { backgroundColor: HOME.error },

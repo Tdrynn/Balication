@@ -8,7 +8,7 @@
     "scheme": "pbl5d2",
     "userInterfaceStyle": "light",
     "ios": {
-      "icon": "./assets/images/adaptive-icon.png",
+      "icon": "./assets/images/icon.png",
       "infoPlist": {}
     },
     "android": {

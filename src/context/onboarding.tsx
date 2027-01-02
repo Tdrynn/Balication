@@ -9,7 +9,7 @@ import {
     type ReactNode,
 } from 'react'
 
-const STORAGE_KEY = 'onboarding_done_v3';
+const STORAGE_KEY = 'onboarding_done_v5';
 
 type OnboardingState = {
     loaded: boolean;
